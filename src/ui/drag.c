@@ -2,25 +2,32 @@
 #include "os.h"
 #include "panes.h"
 
-enum { ZONE_NONE, ZONE_CENTER, ZONE_LEFT, ZONE_RIGHT, ZONE_TOP, ZONE_BOTTOM };
-static struct { void *win; double x0, y0, x, y; int active, zone; void *over; } drag;
+static struct { void *win; double x0, y0, x, y; int active, zone; void *over; rect aim; // aim: with ZONE_EXTRA
+    void *font; char label[64]; } drag; // font: it is one of ours
+drag_place drag_extra;
+static const char *const sides[] = { "", "center", "left", "right", "top", "bottom" };
 
-// Outer quarter of a pane splits it; the middle moves the tab there.
-static int drop_zone(pane *p, double x, double y, rect *out) {
-    rect r = p->r;
-    r.t += p->tabs_h;
-    if (y < r.t || r.r <= r.l || r.b <= r.t) return ZONE_NONE;
+int drag_zone(rect r, double x, double y, rect *out) {
+    *out = r;
     double fx = (x - r.l) / (r.r - r.l), fy = (y - r.t) / (r.b - r.t);
     double d[] = { fx, 1 - fx, fy, 1 - fy };
     int m = 0;
     for (int i = 1; i < 4; i++) if (d[i] < d[m]) m = i;
-    *out = r;
     if (d[m] > 0.25) return ZONE_CENTER;
     if (m == 0) out->r = (r.l + r.r) / 2;
     if (m == 1) out->l = (r.l + r.r) / 2;
     if (m == 2) out->b = (r.t + r.b) / 2;
     if (m == 3) out->t = (r.t + r.b) / 2;
     return ZONE_LEFT + m;
+}
+
+static int drop_zone(pane *p, double x, double y, rect *out) {
+    rect r = p->r;
+    r.t += p->tabs_h;
+    if (r.r <= r.l || r.b <= r.t) return ZONE_NONE;
+    *out = r;
+    if (y < r.t) return drag.font ? ZONE_CENTER : ZONE_NONE; // Sublime handles its own tabs there
+    return drag_zone(r, x, y, out);
 }
 
 // Center of a pane, as fractions of the editor area.
@@ -39,12 +46,11 @@ static void center(void *win, const pane *p, double c[2]) {
 }
 
 static int send_drop(void *win, const pane *src, const pane *dst, int zone) {
-    static const char *names[] = { "", "center", "left", "right", "top", "bottom" };
     double s[2], d[2];
     char msg[160];
     center(win, src, s);
     center(win, dst, d);
-    return ipc_send(msg, snprintf(msg, sizeof msg, "drop %s %.4f %.4f %.4f %.4f", names[zone], s[0], s[1], d[0], d[1]));
+    return ipc_send(msg, snprintf(msg, sizeof msg, "drop %s %.4f %.4f %.4f %.4f", sides[zone], s[0], s[1], d[0], d[1]));
 }
 
 static void send_grab(void *win) {
@@ -80,6 +86,8 @@ static void end_drag(void) {
     if (win) repaint(win);
 }
 
+int drag_busy(void) { return drag.win != NULL; }
+
 int drag_event(void *win, event *e) {
     int type = event_type(e);
     mouse_event m = event_mouse(e);
@@ -97,14 +105,17 @@ int drag_event(void *win, event *e) {
         if (!drag.active && dx * dx + dy * dy > 64) { drag.active = 1; send_grab(win); }
         pane *p = drag.active ? pane_at(win, m.x, m.y) : NULL;
         int z = p ? drop_zone(p, m.x, m.y, &r) : ZONE_NONE;
-        void *over = z ? p->ctl : NULL;
-        if (z != drag.zone || over != drag.over) {
-            drag.zone = z; drag.over = over;
+        pane *from = drag.active ? pane_at(win, drag.x0, drag.y0) : NULL;
+        if (from && drag_extra.over(win, from->ctl, m.x, m.y, &r)) z = ZONE_EXTRA;
+        void *over = z && p ? p->ctl : NULL;
+        if (z != ZONE_EXTRA) r = (rect){ 0 };
+        if (z != drag.zone || over != drag.over || memcmp(&r, &drag.aim, sizeof r)) {
+            drag.zone = z; drag.over = over; drag.aim = r;
             repaint(win);
         }
     } else if (type == EV_BUTTON && m.button == 1 && drag.win == win) {
         pane *src = pane_at(win, drag.x0, drag.y0);
-        pane *dst = drag.zone ? pane_at(win, drag.x, drag.y) : NULL;
+        pane *dst = drag.zone == ZONE_EXTRA ? src : drag.zone ? pane_at(win, drag.x, drag.y) : NULL;
         int moved = drag.active, zone = drag.zone;
         double x0 = drag.x0, y0 = drag.y0;
         if (!src || !dst) {
@@ -118,7 +129,8 @@ int drag_event(void *win, event *e) {
         event_fake_motion(win, x0, y0);
         end_drag();
         int res = event_pass_at(win, e, x0, y0);
-        if (!send_drop(win, &s, &d, zone)) fprintf(stderr, "[stmod] plugin not listening\n");
+        if (zone == ZONE_EXTRA) drag_extra.drop(win, s.ctl);
+        else if (!send_drop(win, &s, &d, zone)) fprintf(stderr, "[stmod] plugin not listening\n");
         return res;
     } else if (type == EV_CLOSED && drag.win == win) {
         memset(&drag, 0, sizeof drag); // window is gone, do not repaint it
@@ -126,8 +138,41 @@ int drag_event(void *win, event *e) {
     return event_pass(win, e);
 }
 
+void drag_carry(void *win, double x, double y, void *font, const char *label, const rect *aim) {
+    rect r;
+    drag.win = win;
+    drag.active = 1;
+    drag.font = font;
+    snprintf(drag.label, sizeof drag.label, "%s", label);
+    drag.x = x; drag.y = y;
+    pane *p = pane_at(win, x, y);
+    drag.zone = aim ? ZONE_EXTRA : p ? drop_zone(p, x, y, &r) : ZONE_NONE;
+    if (aim) drag.aim = *aim;
+    repaint(win);
+}
+
+int drag_land(char *where, size_t size) {
+    pane *p = drag.zone && drag.zone != ZONE_EXTRA ? pane_at(drag.win, drag.x, drag.y) : NULL;
+    double c[2];
+    if (p) {
+        center(drag.win, p, c);
+        snprintf(where, size, "%s %.4f %.4f", sides[drag.zone], c[0], c[1]);
+    }
+    void *win = drag.win;
+    memset(&drag, 0, sizeof drag);
+    if (win) repaint(win);
+    return p != NULL;
+}
+
 void drag_draw(void *win, void *ctx) {
     rect r;
-    pane *p = drag.active && drag.win == win ? pane_at(win, drag.x, drag.y) : NULL;
-    if (p && drop_zone(p, drag.x, drag.y, &r)) fill(ctx, r, 0x60ff9a4c);
+    if (!drag.active || drag.win != win) return;
+    pane *p = pane_at(win, drag.x, drag.y);
+    if (drag.zone == ZONE_EXTRA) fill(ctx, drag.aim, 0x60ff9a4c);
+    else if (p && drop_zone(p, drag.x, drag.y, &r)) fill(ctx, r, 0x60ff9a4c);
+    if (!drag.font) return;
+    run *g = shape(drag.font, drag.label);
+    r = (rect){ drag.x + 12, drag.y + 8, drag.x + 32 + g->w, drag.y + 20 + g->h };
+    fill(ctx, r, 0xff000000);
+    text(ctx, drag.font, drag.label, r.l + 10, r.t + 6, 0xffffffff);
 }

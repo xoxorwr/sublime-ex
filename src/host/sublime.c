@@ -14,8 +14,11 @@ static const struct { uintptr_t vt; int slot; uintptr_t fn; } known[] = {
     { RVA_SKIA_VT, SLOT_FILL, RVA_SKIA_FILL }, { RVA_GL_VT, SLOT_FILL, RVA_GL_FILL },
     { RVA_PANE_VT, SLOT_CTL_DRAW, RVA_PANE_DRAW }, { RVA_LABEL_VT, SLOT_CTL_DRAW, RVA_LABEL_DRAW },
     { RVA_BOX_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW }, { RVA_BOX_VT, SLOT_LAYOUT, RVA_BOX_LAYOUT },
+    { RVA_EDIT_WINDOW_VT, SLOT_CTL_DRAW, RVA_EDIT_WINDOW_DRAW }, { RVA_EDIT_WINDOW_VT, SLOT_LAYOUT, RVA_EDIT_WINDOW_LAYOUT },
     { RVA_BOX_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_HEADING_VT, 0, RVA_CONTROL_SLOT0 },
     { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
+    { RVA_SHEET_BOX_VT, SLOT_LAYOUT, RVA_SHEET_BOX_LAYOUT }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, RVA_SHEET_TEXT_DRAW },
+    { RVA_SHEET_VT, SLOT_SHEET_FREE, RVA_SHEET_FREE },
     { RVA_SEARCH_TASK_VT, SLOT_TASK_RUN, RVA_SEARCH_TASK_RUN }, { RVA_REPLACE_VT, SLOT_SEARCH_RESULT, RVA_REPLACE_RESULT },
     { RVA_REPLACE_VT, SLOT_SEARCH_DONE, RVA_REPLACE_DONE },
 };
@@ -75,6 +78,19 @@ int host_hook_boxes(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout
     return hook(RVA_BOX_VT, SLOT_CTL_DRAW, draw, orig) || hook(RVA_BOX_VT, SLOT_LAYOUT, layout, orig_layout);
 }
 
+int host_hook_editor(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout, ctl_layout_fn **orig_layout) {
+    return hook(RVA_EDIT_WINDOW_VT, SLOT_CTL_DRAW, draw, orig) || hook(RVA_EDIT_WINDOW_VT, SLOT_LAYOUT, layout, orig_layout);
+}
+
+static void (*orig_sheet_free)(void *), (*sheet_gone)(void *);
+static void on_sheet_free(void *sheet) { sheet_gone(sheet); orig_sheet_free(sheet); }
+
+int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text, void (*gone)(void *)) {
+    sheet_gone = gone;
+    return hook(RVA_SHEET_BOX_VT, SLOT_LAYOUT, box, orig_box) || hook(RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, text, orig_text) ||
+           hook(RVA_SHEET_VT, SLOT_SHEET_FREE, on_sheet_free, &orig_sheet_free);
+}
+
 int event_type(const event *e) { return e->type; }
 mouse_event event_mouse(const event *e) {
     return (mouse_event){ e->mouse.x, e->mouse.y, e->mouse.button, e->mouse.pressed, e->mouse.mods };
@@ -108,13 +124,17 @@ uint32_t with_alpha(uint32_t c, double a) {
     return (c & 0xffffff) | (uint32_t)((c >> 24) * a) << 24;
 }
 
-static struct { void *font; char *str; run *r; } runs[1024];
+void *font_load(const char *face, double size, int style) {
+    return FN(void *(*)(const char *, int, float), RVA_LOAD_FONT)(face, style, size);
+}
+
+static struct { void *font; char *str; run *r; } runs[4096];
 
 run *shape(void *font, const char *str) {
     typedef run *shape_fn(void *, const char *, size_t);
     uint32_t h = 2166136261u ^ (uint32_t)((uintptr_t)font >> 4);
     for (const char *c = str; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
-    int i = h % 1024;
+    int i = h % 4096;
     if (runs[i].r && runs[i].font == font && !strcmp(runs[i].str, str)) return runs[i].r;
     if (runs[i].r) FN(void (*)(void *), RVA_FREE)(runs[i].r);
     free(runs[i].str);
@@ -139,10 +159,15 @@ int ctx_transform(void *ctx, double out[4]) {
 
 const char *ctx_name(void *ctx) { return is_a(ctx, RVA_GL_VT) ? "opengl" : "software"; }
 
-void repaint(void *win) {
+static void *native(void *win) {
     void *platform = AT(void *, win, AT_WINDOW_PLATFORM);
-    void *native = platform ? AT(void *, platform, AT_PLATFORM_NATIVE) : NULL;
-    if (native) os_redraw(native);
+    return platform ? AT(void *, platform, AT_PLATFORM_NATIVE) : NULL;
+}
+void repaint(void *win) { if (native(win)) os_redraw(native(win)); }
+void host_cursor(void *win, int cursor) { if (native(win)) os_cursor(native(win), cursor == CURSOR_ROW_RESIZE ? "row-resize" : cursor == CURSOR_COL_RESIZE ? "col-resize" : NULL); }
+void repaint_area(void *win, rect r) {
+    int x = r.l, y = r.t;
+    if (native(win)) os_redraw_area(native(win), x, y, (int)r.r + 1 - x, (int)r.b + 1 - y);
 }
 
 rect *bounds(void *ctl) { return &AT(rect, ctl, AT_BOUNDS); }
@@ -154,7 +179,48 @@ int is_control(void *c) { return c && **(uintptr_t **)c == base + RVA_CONTROL_SL
 void set_bounds(void *ctl, rect r) { FN(void (*)(void *, rect), RVA_SET_BOUNDS)(ctl, r); }
 void mark_layout(void *ctl) { FN(void (*)(void *), RVA_MARK_LAYOUT)(ctl); }
 
+char *editor_panes(void *editor) { return AT(char *, editor, AT_PANES); }
+void *host_focus(void *win) {
+    char *c = AT(char *, win, AT_WINDOW_ROOT), *in;
+    while (is_control(c) && is_control(in = AT(char *, c, AT_FOCUS))) c = in;
+    return c;
+}
 char *pane_tabs(void *pane) { return AT(char *, pane, AT_PANE_TABS); }
+
+rect place(void *ctl) {
+    rect r = *bounds(ctl);
+    for (char *c = parent(ctl); is_control(c); c = parent(c)) {
+        rect p = *bounds(c);
+        r.l += p.l; r.r += p.l; r.t += p.t; r.b += p.t;
+    }
+    return r;
+}
+
+int covered(void *ctl, double x, double y) { // later siblings are drawn on top
+    for (char *c = ctl; is_control(c); c = parent(c))
+        for (char *s = sibling(c); is_control(s); s = sibling(s)) {
+            rect r = place(s);
+            if (x >= r.l && x < r.r && y >= r.t && y < r.b) return 1;
+        }
+    return 0;
+}
+
+char *pane_box(void *pane) {
+    char *all = AT(char *, pane, AT_PANE_BOXES);
+    return is_control(all) ? child(all) : NULL;
+}
+void *box_sheet(void *box) { return is_a(box, RVA_SHEET_BOX_VT) ? AT(void *, box, AT_BOX_SHEET) : NULL; }
+int is_sheet_text(void *ctl) { return ctl && is_a(ctl, RVA_SHEET_TEXT_VT); }
+char *text_box(void *text) {
+    char *view = parent(text), *box = view ? parent(view) : NULL;
+    return box && is_a(box, RVA_SHEET_BOX_VT) ? box : NULL;
+}
+int sheet_has_name(void *sheet, const char *name) { // a short C++ string: twice the length, then the text
+    unsigned char *s = &AT(unsigned char, sheet, AT_SHEET_NAME);
+    size_t n = strlen(name);
+    return n <= 22 && s[0] == n * 2 && !memcmp(s + 1, name, n);
+}
+
 int is_side_bar(void *box) {
     char *up = parent(box);
     return up && is_a(up, RVA_EDIT_WINDOW_VT) && AT(void *, up, AT_SIDE_BAR) == box;

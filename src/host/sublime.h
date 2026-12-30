@@ -14,9 +14,12 @@ enum { EV_KEY = 0, EV_TEXT = 1, EV_BUTTON = 2, EV_MOTION = 3, EV_WHEEL = 6, EV_C
 enum {
     K_BACKSPACE = 0x80000008, K_TAB = 0x80000009, K_ENTER = 0x8000000d, K_ESCAPE = 0x8000001b,
     K_DELETE = 0x8000007f, K_UP = 0x80000111, K_DOWN, K_RIGHT, K_LEFT, K_HOME = 0x80000116, K_END,
-    K_PAGE_UP = 0x80000118, K_PAGE_DOWN,
-    M_SHIFT = 0x20, M_CTRL = 0x40, M_ALT = 0x80,
+    K_PAGE_UP = 0x80000118, K_PAGE_DOWN, K_F1, K_INSERT = 0x80000115, K_SPACE = 0x80000020,
+    K_PAD = 0x80000100, K_PAD_ENTER = 0x8000010f, // number pad, from its 0
+    K_MODIFIERS = 0x8000012c, // these and up: shift, ctrl, locks...
+    M_SHIFT = 0x20, M_CTRL = 0x40, M_ALT = 0x80, M_SUPER = 0x100,
 };
+enum { B_LEFT = 1, B_RIGHT, B_MIDDLE };
 typedef struct { double x, y; int button, pressed; uint32_t mods; } mouse_event;
 typedef struct { uint32_t text, key, mods; int pressed; } key_event; // text: the character, for EV_TEXT
 int event_type(const event *e);
@@ -38,6 +41,8 @@ int host_attach(void); // 0: not a Sublime Text we know
 int host_hook_windows(window_hooks h); // these return 0 if done
 int host_hook_panes(ctl_draw_fn *draw, ctl_draw_fn **orig);
 int host_hook_boxes(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout, ctl_layout_fn **orig_layout); // the side bar is one
+int host_hook_editor(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout, ctl_layout_fn **orig_layout); // what fills a window
+int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text, void (*gone)(void *sheet));
 extern void *cur_win; // window being drawn
 
 // Drawing. Colors are RGBA with red in the low byte.
@@ -45,11 +50,16 @@ typedef struct { float w, h; } run; // glyph run made by Sublime's shaper; more 
 void fill(void *ctx, rect r, uint32_t rgba);
 extern uint32_t last_fill; // color of the latest rectangle drawn, ours or Sublime's
 uint32_t with_alpha(uint32_t c, double a);
+enum { FONT_BOLD = 1, FONT_ITALIC = 2 };
+void *font_load(const char *face, double size, int style); // Sublime keeps it
 run *shape(void *font, const char *str);
 void text(void *ctx, void *font, const char *str, double x, double y, uint32_t rgba);
 int ctx_transform(void *ctx, double out[4]); // x, y, scale x, scale y
 const char *ctx_name(void *ctx);
+enum { CURSOR_OWN, CURSOR_ROW_RESIZE, CURSOR_COL_RESIZE };
+void host_cursor(void *win, int cursor); // OWN: the one Sublime had set
 void repaint(void *win);
+void repaint_area(void *win, rect r); // in the window
 
 // Controls
 rect *bounds(void *ctl);
@@ -60,10 +70,20 @@ char *sibling(void *ctl); // the next one
 int is_control(void *c);
 void set_bounds(void *ctl, rect r);
 void mark_layout(void *ctl);
+char *editor_panes(void *editor); // the control that holds all panes
+void *host_focus(void *win);      // the control that gets the keys
 char *pane_tabs(void *pane);
+rect place(void *ctl); // in the window
+int covered(void *ctl, double x, double y); // is something else on top there (in the window)
 int is_side_bar(void *box);
 int is_tab(void *ctl);
 int is_tab_close(void *ctl);
+// A sheet is what a tab shows. It has a box on screen while its tab is in front.
+char *pane_box(void *pane);  // the first box; siblings follow if several tabs are selected
+void *box_sheet(void *box);  // NULL if it is not text
+char *text_box(void *text);  // from the control that draws the text
+int is_sheet_text(void *ctl);
+int sheet_has_name(void *sheet, const char *name); // up to 22 bytes
 int is_label(void *ctl); // check before the two below: other controls hold garbage there
 int is_heading(void *ctl); // a label too
 void *label_font(void *label);

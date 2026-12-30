@@ -31,15 +31,26 @@ static void pane_draw(void *ctl, void *ctx) {
         char *tabs = pane_tabs(ctl);
         double x = t[0] / t[2], y = t[1] / t[3];
         rect tb = tabs ? *bounds(tabs) : (rect){ 0 };
-        track_pane((pane){ cur_win, ctl, { x, y, x + b.r - b.l, y + b.b - b.t }, tb.b - tb.t });
+        track_pane((pane){ cur_win, ctl, parent(ctl), { x, y, x + b.r - b.l, y + b.b - b.t }, tb.b - tb.t });
     }
     orig_pane_draw(ctl, ctx);
+}
+
+int pane_alive(const pane *p) {
+    for (char *c = child(p->grid); is_control(c); c = sibling(c)) if (c == p->ctl) return 1;
+    return 0;
+}
+
+void panes_forget(void *win) {
+    int n = 0;
+    for (int i = 0; i < npanes; i++) if (panes[i].win != win) panes[n++] = panes[i];
+    npanes = n;
 }
 
 pane *pane_at(void *win, double x, double y) {
     for (int i = 0; i < npanes; i++) {
         rect r = panes[i].r;
-        if (panes[i].win == win && x >= r.l && x < r.r && y >= r.t && y < r.b) return &panes[i];
+        if (panes[i].win == win && x >= r.l && x < r.r && y >= r.t && y < r.b && pane_alive(&panes[i])) return &panes[i];
     }
     return NULL;
 }

@@ -87,6 +87,7 @@ void field_set(field *f, const char *s);
 static inline int sel_from(field *f) { return f->anchor < f->caret ? f->anchor : f->caret; }
 static inline int sel_to(field *f) { return f->anchor > f->caret ? f->anchor : f->caret; }
 void search_focus(void);
+int search_has_focus(void);
 int search_blur(void);    // returns whether it had focus
 
 // search_view.c

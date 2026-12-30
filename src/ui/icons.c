@@ -24,6 +24,7 @@ static const char *const shapes[NICONS] = {
     [ICON_CSS] = "M 6 3 L 4.2 3 L 4.2 7 L 3 8 L 4.2 9 L 4.2 13 L 6 13 M 10 3 L 11.8 3 L 11.8 7 L 13 8 L 11.8 9 L 11.8 13 L 10 13",
     [ICON_TEXT] = "M 2.5 3.5 L 6 3.5 M 4.25 3.5 L 4.25 6.5 M 8 3.5 L 13.5 3.5 M 8 6.5 L 13.5 6.5 M 2.5 9.5 L 13.5 9.5 M 2.5 12.5 L 10 12.5",
     [ICON_RIGHT] = "M 6 3.8 L 10.2 8 L 6 12.2",
+    [ICON_PLUS] = "M 8 3 L 8 13 M 3 8 L 13 8",
     [ICON_DOWN] = "M 3.8 6 L 8 10.2 L 12.2 6",
 };
 

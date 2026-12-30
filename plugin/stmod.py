@@ -1,11 +1,12 @@
 """Sublime API calls for the UI mod, which does everything else."""
 import os
 import tempfile
+import webbrowser
 
 import sublime
 import sublime_plugin
 
-from .lib import ipc, panes
+from .lib import ipc, panes, terminals
 
 
 def project(window):
@@ -46,6 +47,13 @@ def search_project(window, ignore):
     return "\n".join(lines + (excluded(window) if ignore else []))
 
 
+def folder_of(window):
+    """Where a new terminal starts."""
+    path = window.active_view() and window.active_view().file_name()
+    inside = [f for f in window.folders() if path and path.startswith(f + os.sep)]
+    return (inside or window.folders() or [os.path.dirname(path) if path else os.path.expanduser("~")])[0]
+
+
 def show_results(window, path, query):
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
@@ -80,6 +88,20 @@ def handle(msg):
         sublime.error_message(rest)
     elif kind == "editor":
         show_results(window, *rest.split("\n", 1))
+    elif kind == "terminal":
+        ipc.send("N " + folder_of(window))
+    elif kind == "detach":
+        ident, side, x, y = rest.split()
+        terminals.open_tab(window, int(ident), side, float(x), float(y))
+    elif kind == "title":
+        ident, _, name = rest.partition(" ")
+        terminals.rename(int(ident), name)
+    elif kind in ("dock", "end"):
+        terminals.close(int(rest))
+        if kind == "dock":
+            sublime.set_timeout(lambda: ipc.send("K "), 50)  # its pane may close too
+    elif kind == "url":
+        webbrowser.open(rest)
     elif kind == "open":
         preview, line, col, path = rest.split(" ", 3)
         flags = sublime.ENCODED_POSITION | (sublime.TRANSIENT if preview == "1" else 0)
@@ -87,6 +109,7 @@ def handle(msg):
 
 
 _colors = None
+_look = None
 
 
 def send_colors(view):
@@ -102,6 +125,29 @@ def send_colors(view):
         _colors = msg
 
 
+def em_width(prefs):
+    """Width of a character in the editor, in pixels."""
+    size, window = prefs.get("font_size", 10), sublime.active_window()
+    view = window.active_view() if window else None
+    if view and view.em_width() > 0:
+        return view.em_width() * size / view.settings().get("font_size", size)
+    return size * 0.8
+
+
+def send_look():
+    """Colors and font of the terminal."""
+    global _look
+    colors = (sublime.ui_info().get("color_scheme") or {}).get("palette") or {}
+    names = [("background", "1e1e1e"), ("foreground", "d4d4d4"), ("accent", "d4d4d4"), ("redish", "cd3131"), ("greenish", "0dbc79"),
+             ("yellowish", "e5e510"), ("bluish", "2472c8"), ("purplish", "bc3fbc"), ("cyanish", "11a8cd")]
+    prefs = sublime.load_settings("Preferences.sublime-settings")
+    hexes = [(colors.get(name) or "#" + other)[1:7] for name, other in names]
+    hexes[2] = hexes[1]  # the cursor
+    msg = "T %s %s %s" % (" ".join(hexes), em_width(prefs), prefs.get("font_face", ""))
+    if msg != _look and ipc.send(msg):
+        _look = msg
+
+
 class StmodColors(sublime_plugin.EventListener):
     def on_activated(self, view):
         send_colors(view)
@@ -111,10 +157,16 @@ class StmodColors(sublime_plugin.EventListener):
 
 
 class StmodPanes(sublime_plugin.EventListener):
+    def on_load_project_async(self, window):
+        sublime.set_timeout(terminals.close_old, 100)
+
     def on_pre_close(self, view):
         panes.closing(view)
 
     def on_close(self, view):
+        ident = terminals.number(view)
+        if ident:
+            ipc.send("E %d" % ident)
         panes.closed(view)
 
 
@@ -130,15 +182,25 @@ class StmodSearchCommand(sublime_plugin.WindowCommand):
         ipc.send("F " + text if text and "\n" not in text and len(text) < 200 else "F")
 
 
+class StmodTerminalCommand(sublime_plugin.WindowCommand):
+    """Show or hide the terminal; with new, open another one."""
+
+    def run(self, new=False):
+        send_look()
+        ipc.send(("N " if new else "P ") + folder_of(self.window))
+
+
 def refresh_colors():
     window = sublime.active_window()
     send_colors(window.active_view() if window else None)
+    send_look()
 
 
 def plugin_loaded():
     ipc.start(handle)
+    terminals.close_old()
     prefs = sublime.load_settings("Preferences.sublime-settings")
-    for key in ("color_scheme", "theme"):
+    for key in ("color_scheme", "theme", "font_face", "font_size"):
         prefs.clear_on_change("stmod_" + key)
         prefs.add_on_change("stmod_" + key, lambda: sublime.set_timeout(refresh_colors, 200))
     refresh_colors()

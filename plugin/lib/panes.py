@@ -80,6 +80,16 @@ def close_empty_group(window, group):
     window.set_layout(layout)
 
 
+def make_room(window, side, x, y):
+    """The group at a position, or a new one on that side of it."""
+    layout = window.layout()
+    group = group_at(layout, x, y)
+    if group is not None and side != "center":
+        window.set_layout(split(layout, group, side))
+        group = len(layout["cells"])
+    return group
+
+
 def drop(side, sx, sy, dx, dy):
     window = sublime.active_window()
     layout = window.layout()
@@ -89,9 +99,7 @@ def drop(side, sx, sy, dx, dy):
     sheets = window.selected_sheets_in_group(src)
     if not sheets or (src == dst and (side == "center" or len(window.sheets_in_group(src)) == len(sheets))):
         return
-    if side != "center":
-        window.set_layout(split(layout, dst, side))
-        dst = len(layout["cells"])
+    dst = make_room(window, side, dx, dy)
     window.move_sheets_to_group(sheets, dst)
     if is_empty(window, src):
         close_empty_group(window, src)

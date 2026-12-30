@@ -2,10 +2,12 @@
 #pragma once
 #include "sublime.h"
 
-typedef struct { void *win, *ctl; rect r; double tabs_h; } pane;
+typedef struct { void *win, *ctl, *grid; rect r; double tabs_h; } pane; // grid: holds all panes of the window
 enum { MAX_PANES = 64 };
 extern pane panes[MAX_PANES];
 extern int npanes;
 
+int pane_alive(const pane *p); // a closed pane stays listed until another is drawn there; check before using ctl
+void panes_forget(void *win);
 pane *pane_at(void *win, double x, double y);
 int panes_install(void);

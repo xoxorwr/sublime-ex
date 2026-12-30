@@ -17,6 +17,7 @@ split with a drop preview.
 | `src/core/` | data and text helpers. No Sublime, no OS calls |
 | `src/ui/` | tab strip, panes, drag to split, widgets, icons, palette |
 | `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters |
+| `src/term/` | the terminal: session, drawing, input, links; shown by the panel (`panel.c`) or a Sublime tab (`tab.c`) |
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
@@ -42,7 +43,7 @@ To a new system, also:
 | Window draw | `window_impl` 0x94cf78 slot 28; thunk in 0x94d0c8 slot 3 |
 | Draw args | this, context, rects?, count?, area rect by value |
 | Window input | same vtables, slot 27; thunk slot 2: `(this, event*)`, returns handled |
-| Event | type +0 (2 button, 3 motion, 9 destroyed), x/y doubles +0x10/+0x18, button +0x28, pressed +0x2c, mods +0x30 (button events only) |
+| Event | type +0 (2 button, 3 motion, 9 destroyed), x/y doubles +0x10/+0x18, button +0x28 (1 left, 2 right, 3 middle), pressed +0x2c, mods +0x30 (button events only) |
 | Key event | type 0: pressed +0x10 (low byte), key +0x14, mods +0x18 (shift 0x20, ctrl 0x40, alt 0x80). Type 1: codepoint +0x10. Return 0 for a printable key to get its type 1 |
 | Wheel event | type 6: dy double +0x28, positive is down |
 | Render contexts | skia 0x94dc58, GL 0x94df88; same 31 slots |
@@ -122,9 +123,41 @@ has that in Sublime's process), driving the panel with commands (closes other pa
   `MY_THEME=1` (copies the user's theme) and a light theme; `test/select.sh`.
 - Crashes: `coredumpctl list`, then gdb on the dump; stmod.so has symbols.
 
-## Terminal glyph widths
-sublime_term puts cells in a text view, so fallback glyphs of the wrong width
-(U+23BF, U+2605, CJK) shift the line. Fix: position each cell on the grid.
+## Terminal (done)
+`src/term/` on ghostty's `libghostty-vt`, built by `tools/ghostty.sh` (pinned commit) and
+linked in statically. A thread reads the shell; drawing and keys are on the main thread.
+- We draw the cells, so 24-bit colors need no generated color scheme. The plugin sends the
+  16 base colors, the font and the editor's character width (`T`, see `look_set`).
+- Each character is drawn in its own cell, smaller if too wide: fallback glyphs often are.
+  Boxes and blocks are shapes (`glyphs.c`), so they join.
+- The panel hooks the layout (43) and draw (29) slots of `edit_window` and shrinks the
+  grid of panes (+0x258). Sublime's own panels stay below it, overlays above.
+- Every control has its focused child at +0x58; from the root, that leads to the one that
+  gets keys (`host_focus`). If it changes while the terminal has the keys (palette, find
+  panel), the terminal gives them up.
+- A terminal does not know where it is shown: `changed` and `panel` point to its holder, and
+  `view.c` draws it and takes input for both. Dragging only changes the holder.
+- The panel is split by a tree of groups (`groups.c`), each with its own tabs. The leaves
+  keep their address when the tree changes, so `spot`s can point to them.
+- Before a resize drop the selection and the last click (`term_unselect`): Ghostty keeps the
+  blank rows they point to and scrolls the prompt away.
+- Never tell bash it has 2 columns: its `$ ` then fills the line and each resize leaves
+  another one behind. `view_fit` keeps to 10 and cuts off the rest.
+- In a tab: C sends `detach ID side x y`, the plugin opens an empty tab named `Terminal ID`,
+  and the sheet with that name (+0x128) gets the terminal. View ids are not in the sheet.
+  We draw in place of its text (`sheet_text_control`) and hide the rest of its box.
+  `dock`, `end`: the plugin closes the tab. It sends `E ID` when a tab was closed, since
+  Sublime frees sheets late. Tabs restored after a restart are closed (`terminals.close_old`).
+- The panel is not a group, as groups cannot be hidden without other plugins noticing.
+- `panes[]` can hold a freed pane until the next draw: check `pane_alive`.
+- Fonts: 0x6b9044 `(face, flags, size)`; flag 1 bold, 2 italic.
+- Ctrl/Alt+F-keys, Ctrl+Shift+letters and Super go to Sublime, or its bindings (such as
+  the one that hides the panel) would not work from the terminal.
+- Sublime repeats the last mouse position it saw after each layout. When a drag changes the
+  layout, let it see the motion events (return -1), or it undoes the drag, forever.
+- Resizes reach the shell at most every 50 ms: bash prints its whole prompt again when a
+  second one interrupts its redraw.
+Tests: `test/term*.sh`; bind `` alt+` `` to `stmod_terminal` in OUTDIR's user keymap first.
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

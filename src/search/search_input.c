@@ -98,6 +98,8 @@ static int list_key(uint32_t key, uint32_t mods) {
     return key & 0x80000000 ? -1 : 1;
 }
 
+int search_has_focus(void) { return find.focus >= 0; }
+
 int search_key(event *e) {
     key_event k = event_key(e);
     int typed = event_type(e) == EV_TEXT;

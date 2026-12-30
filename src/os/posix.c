@@ -4,12 +4,15 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -55,6 +58,7 @@ int file_write(const char *path, const char *s, size_t len) {
 }
 
 int path_exists(const char *path) { return !access(path, F_OK); }
+int path_is_file(const char *path) { struct stat st; return !stat(path, &st) && S_ISREG(st.st_mode); }
 
 static const char *run_dir(void) { // a folder of this user only
     const char *dir = getenv("XDG_RUNTIME_DIR");
@@ -83,16 +87,29 @@ double now(void) {
     return t.tv_sec + t.tv_nsec / 1e9;
 }
 
+// Our environment without what loads the mod, plus `extra` (ends with NULL).
+static char **child_env(char *const *extra) {
+    static const char *const drop[] = { "LD_PRELOAD=", "DYLD_INSERT_LIBRARIES=", "STMOD_", NULL };
+    int n = 0, k = 0;
+    while (environ[n]) n++;
+    while (extra[k]) k++;
+    char **env = malloc((n + k + 1) * sizeof *env), **e = env;
+    for (int i = 0; i < n; i++) {
+        int keep = 1;
+        for (int j = 0; drop[j]; j++) keep &= strncmp(environ[i], drop[j], strlen(drop[j])) != 0;
+        for (int j = 0; j < k; j++) keep &= strncmp(environ[i], extra[j], strcspn(extra[j], "=") + 1) != 0;
+        if (keep) *e++ = environ[i];
+    }
+    memcpy(e, extra, (k + 1) * sizeof *e);
+    return env;
+}
+
 struct process { pid_t pid; int out; };
 
 process *process_start(char *const *argv, const char *dir) {
-    int fd[2], n = 0;
+    int fd[2];
     pid_t pid = -1;
-    while (environ[n]) n++;
-    char **env = malloc((n + 1) * sizeof *env), **e = env;
-    for (int i = 0; i < n; i++)
-        if (strncmp(environ[i], "LD_PRELOAD=", 11) && strncmp(environ[i], "DYLD_INSERT_LIBRARIES=", 22)) *e++ = environ[i];
-    *e = NULL;
+    char **env = child_env((char *[]){ NULL });
 #ifdef __APPLE__
     if (pipe(fd)) { free(env); return NULL; }
     fcntl(fd[0], F_SETFD, FD_CLOEXEC);
@@ -123,6 +140,150 @@ void process_free(process *p) {
     close(p->out);
     waitpid(p->pid, NULL, 0);
     free(p);
+}
+
+struct pty {
+    pid_t pid;
+    int fd, wake[2];
+    pthread_mutex_t lock; // guards the rest
+    char *out; size_t len, cap; // to write
+    int closed, ended;
+    void (*output)(void *, const char *, size_t);
+    void *arg;
+};
+
+static void pty_free(pty *p) {
+    close(p->fd);
+    close(p->wake[0]);
+    close(p->wake[1]);
+    pthread_mutex_destroy(&p->lock);
+    free(p->out);
+    free(p);
+}
+
+static void reap(pid_t pid) { // hang up; if it does not listen, end it
+    kill(-pid, SIGHUP);
+    kill(pid, SIGHUP);
+    for (int i = 0; i < 40; i++) {
+        if (waitpid(pid, NULL, WNOHANG)) return;
+        usleep(50000);
+    }
+    kill(pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+}
+
+static void *pty_run(void *arg) {
+    pty *p = arg;
+    static __thread char buf[65536];
+    for (;;) {
+        pthread_mutex_lock(&p->lock);
+        int closed = p->closed, writing = p->len > 0;
+        pthread_mutex_unlock(&p->lock);
+        if (closed) break;
+        struct pollfd f[2] = { { p->fd, POLLIN | (writing ? POLLOUT : 0), 0 }, { p->wake[0], POLLIN, 0 } };
+        if (poll(f, 2, -1) < 0 && errno != EINTR) break;
+        if (f[1].revents) while (read(p->wake[0], buf, 64) > 0) {}
+        if (f[0].revents & POLLOUT) {
+            pthread_mutex_lock(&p->lock);
+            ssize_t n = write(p->fd, p->out, p->len);
+            if (n > 0) memmove(p->out, p->out + n, p->len -= n);
+            pthread_mutex_unlock(&p->lock);
+        }
+        if (f[0].revents & (POLLIN | POLLHUP | POLLERR)) {
+            ssize_t n = read(p->fd, buf, sizeof buf);
+            if (n > 0) p->output(p->arg, buf, n);
+            else if (!n || (errno != EAGAIN && errno != EINTR)) break; // EIO: the shell is gone
+        }
+    }
+    reap(p->pid);
+    p->output(p->arg, NULL, 0);
+    pthread_mutex_lock(&p->lock);
+    p->ended = 1;
+    int unused = p->closed;
+    pthread_mutex_unlock(&p->lock);
+    if (unused) pty_free(p);
+    return NULL;
+}
+
+static void set_flags(int fd) {
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
+    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+}
+
+pty *pty_start(const char *dir, int cols, int rows, void (*output)(void *, const char *, size_t), void *arg) {
+    const char *shell = getenv("SHELL");
+    if (!shell || !*shell) shell = "/bin/sh";
+    int fd = posix_openpt(O_RDWR | O_NOCTTY);
+    const char *name = fd >= 0 && !grantpt(fd) && !unlockpt(fd) ? ptsname(fd) : NULL;
+    pty *p = name ? calloc(1, sizeof *p) : NULL;
+    if (!p || pipe(p->wake)) { if (fd >= 0) close(fd); free(p); return NULL; }
+    p->fd = fd;
+    p->output = output;
+    p->arg = arg;
+    pthread_mutex_init(&p->lock, NULL);
+    set_flags(fd);
+    set_flags(p->wake[0]);
+    set_flags(p->wake[1]);
+    pty_resize(p, cols, rows, 0, 0);
+    char *extra[] = { "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=sublime-ex", NULL };
+    char **env = child_env(extra), *argv[] = { (char *)shell, NULL };
+    p->pid = fork();
+    if (!p->pid) { // only async-signal-safe calls from here
+        sigset_t none;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);
+        for (int i = 1; i < NSIG; i++) signal(i, SIG_DFL); // Sublime ignores some
+        setsid();
+        int tty = open(name, O_RDWR);
+        if (tty < 0) _exit(1);
+        ioctl(tty, TIOCSCTTY, 0);
+        for (int i = 0; i < 3; i++) dup2(tty, i);
+        for (int i = 3; i < 4096; i++) close(i);
+        if (chdir(dir)) {}
+        execve(shell, argv, env);
+        _exit(127);
+    }
+    free(env);
+    pthread_t t;
+    if (p->pid < 0 || pthread_create(&t, NULL, pty_run, p)) {
+        if (p->pid > 0) reap(p->pid);
+        pty_free(p);
+        return NULL;
+    }
+    pthread_detach(t);
+    return p;
+}
+
+static void wake(pty *p) { if (write(p->wake[1], "", 1) < 0) {} } // a full pipe wakes it too
+
+void pty_write(pty *p, const char *s, size_t len) {
+    pthread_mutex_lock(&p->lock);
+    if (p->len + len > p->cap) p->out = realloc(p->out, p->cap = (p->len + len) * 2);
+    memcpy(p->out + p->len, s, len);
+    p->len += len;
+    pthread_mutex_unlock(&p->lock);
+    wake(p);
+}
+
+void pty_resize(pty *p, int cols, int rows, int width, int height) {
+    struct winsize w = { .ws_col = cols, .ws_row = rows, .ws_xpixel = width, .ws_ypixel = height };
+    ioctl(p->fd, TIOCSWINSZ, &w);
+}
+
+static int in_front(pty *p) {
+    pid_t pid = tcgetpgrp(p->fd);
+    return pid > 0 ? pid : p->pid;
+}
+int pty_dir(pty *p, char *out, size_t size) { return os_process_dir(in_front(p), out, size) || os_process_dir(p->pid, out, size); }
+int pty_name(pty *p, char *out, size_t size) { return os_process_name(in_front(p), out, size) || os_process_name(p->pid, out, size); }
+
+void pty_close(pty *p) {
+    pthread_mutex_lock(&p->lock);
+    p->closed = 1;
+    int ended = p->ended;
+    if (!ended) wake(p); // under the lock: the thread may free p right after it
+    pthread_mutex_unlock(&p->lock);
+    if (ended) pty_free(p);
 }
 
 // Remove sockets left behind by instances that no longer run.
