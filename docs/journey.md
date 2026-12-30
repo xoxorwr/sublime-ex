@@ -1,0 +1,139 @@
+# Sublime Text UI mod: notes
+
+Target: build 4215, Linux x86-64, X11. Addresses are RVAs. "?" = inferred.
+
+**Goal:** side bar tabs (Files/Search), terminal panel with tabs, drag a tab to
+split with a drop preview.
+
+## Rules
+- Original LD_PRELOAD hook; never modify the binary or paste decompiled code.
+- Draw via Sublime's render context/controls, so OpenGL and software both work.
+- Prefer the plugin API (`set_layout`, `move_sheets_to_group`).
+- Verify the build before patching. Do not revive the old `st-hook`.
+
+## Source
+| Folder | Job |
+|---|---|
+| `src/core/` | data and text helpers. No Sublime, no OS calls |
+| `src/ui/` | tab strip, panes, drag to split, widgets, icons, palette |
+| `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters |
+| `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
+| `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
+| `src/main.c` | connects them |
+| `plugin/` | Sublime API calls only; keep all other logic in C |
+
+Outside `host/` and `os/`: no addresses, no system headers, paths with `/`.
+`make port-check` compiles the rest for Windows (mingw-w64) and macOS (zig).
+
+## Porting
+To a new build: a new address header in `src/host/`, chosen in `build.h`. RTTI class
+names survive: `python3 -I tools/vtables.py BINARY CLASS...`
+(the vtable with the most slots is the primary one).
+To a new system, also:
+- `src/os/`: Windows needs all of `os.h`; macOS only what `linux.c` does.
+- `plugin/lib/ipc.py`: Python 3.8 has no Unix sockets on Windows.
+- A way to load the library: `run.sh` uses LD_PRELOAD.
+- Expect other slot numbers (MSVC vtables), object layouts, and modifier keys on macOS.
+  C++ strings and maps also differ on Windows (`cxx_string`, `map_node`).
+
+## Map
+| What | Where |
+|---|---|
+| Window draw | `window_impl` 0x94cf78 slot 28; thunk in 0x94d0c8 slot 3 |
+| Draw args | this, context, rects?, count?, area rect by value |
+| Window input | same vtables, slot 27; thunk slot 2: `(this, event*)`, returns handled |
+| Event | type +0 (2 button, 3 motion, 9 destroyed), x/y doubles +0x10/+0x18, button +0x28, pressed +0x2c, mods +0x30 (button events only) |
+| Key event | type 0: pressed +0x10 (low byte), key +0x14, mods +0x18 (shift 0x20, ctrl 0x40, alt 0x80). Type 1: codepoint +0x10. Return 0 for a printable key to get its type 1 |
+| Wheel event | type 6: dy double +0x28, positive is down |
+| Render contexts | skia 0x94dc58, GL 0x94df88; same 31 slots |
+| Fill rect | context slot 2: rect (4 doubles), 48-byte paint, both by value |
+| Paint | color at +0 (4 bytes), texture id? at +4, rest zero for solid |
+| Control | bounds +0xc0 (l,t,r,b doubles), window? +0x28 |
+| Control slots | 29 draw, 43 layout, 35 size limits? |
+| `pane_container_control` 0x92de58 | tab strip +0x130, sheets +0x140 |
+| Transform | context: x, y, scale x, scale y doubles; skia +0x20, GL +0x40 |
+| Repaint | window_impl +0x18 -> +0x28 = GtkWidget, `gtk_widget_queue_draw` |
+| Label text | `label_control` 0x9462d0 slot 29: font lookup 0x6706fa on +0x110; font +0x28 is the shaper, its slot 4 `(utf8, len)` returns a glyph run (floats: width +0, height +4); drawn by 0x67b9c8 `(ctx, font, run, rgba, shadow_rgba?, x, y, ...)` |
+| Control tree | parent +0x30, first child +0x38, last +0x40, next sibling +0x48; every control's slot 0 is 0x681830 |
+| Tab bar | pane +0x130 `sheet_tab_header_control` > scroll area > viewport > tabset > `sheet_tab_control` 0x9355e8 > label, `tab_close_button` 0x948c40 |
+| Root | window slot 12: `title_bar_control`, its +0x40 = `edit_window` 0x929d20 |
+| Side bar | `edit_window` +0x280 = themed_container_control 0x96b880 > scroll area > viewport > tree > row > label |
+| Relayout | 0x47512e(control) marks it; 0x47515a(control, rect) sets bounds |
+
+## Drag to split (done)
+`src/ui/panes.c` tracks panes as they draw; `drag.c` shows the preview and picks the zone.
+Only tab strips accept tabs; elsewhere Sublime tears them off. So on drop we send
+the release at the drag origin, then message `plugin/stmod.py` over the datagram
+socket `$STMOD_SOCKET`; it calls `set_layout` + `move_sheets_to_group`.
+The plugin closes a pane emptied by the drop, or by closing its last tab (`panes.closed`). For drops Sublime handles itself (tab
+bars, tear-off) we send `grab` when the drag starts and `released` after it. Only the grabbed tab moves, even
+with several selected. Checked: side bar open, GDK_SCALE=2, drop outside the
+window (native tear-off), wrong build (hook disables itself).
+Software rendering only repaints damage, hence the explicit repaint.
+Tests: `test/split_test.py` (geometry), `test/zone.sh` (`DROP="x y"` or `click`).
+
+## Search (done)
+Sublime's own Find in Files code, called directly, without its panel. Each search has a
+number: C sends `project GEN IGNORE`, the plugin answers `W GEN` + folders, open files,
+copies of unsaved ones and excluded patterns, then `host_search` starts. Results come on
+the main thread. `find.lock` guards what the replace and git threads share.
+Replace: `confirm GEN text`, the plugin's dialog, `Y GEN` + project, then a thread
+takes the results and rewrites files. It skips files that changed since the search
+or have unsaved edits.
+Clicks in the panel must keep keyboard focus there, or keys edit the open file.
+Tests: `make check`, then `search.sh`, `filters.sh`, `select.sh`, `toggles.sh`,
+`stress.sh` (FOLDER=/usr/include), `replace.sh` (set FOLDER;
+replace.sh modifies it). Dialogs in Xephyr need a click: no window manager.
+
+The panel follows VS Code: click previews, double click opens, Down goes from the
+query to the list (F_LIST), Delete dismisses, a single match is replaced without
+asking. After a replace the search runs again with `find.keep` set, which keeps the
+scroll position and dismissals. Tours: `test/panel.sh`, `test/gaps.sh` (change FOLDER).
+Undo keeps the old contents in memory and restores a file only if it still hashes to
+what we wrote.
+
+How Sublime's search works (`src/host/finder.c`):
+- `search_files(spec)` 0x5d50f3 queues a task and returns. It lists files, compiles the
+  pattern, searches on several threads, and posts everything to the main thread.
+- The spec holds the query, folders, files, filters and unsaved texts; layout in the
+  address header. Its byte +0xb8 cancels. Ours to free, after the last call.
+- The handler at +0x110 is any object with 6 slots: 2 start, 3 result, 4 done, 5 error
+  (4 follows). Sublime's are `replace_results_handler` 0x932f80 and 0x932f18. A result is
+  freed after slot 3 returns. The panel's 0x5cb3b4 shows how a spec is filled in.
+- Filters: `*` also matches `/`; see `filters.c`.
+- `$1`: 0x4302d7 builds the pattern, 0x413940 compiles, 0x368270 replaces all in a string.
+- We stop at 5000 matches. Compared with `rg --hidden` on /usr/include: same matches.
+Tried and dropped: ripgrep (not everyone has it), our own engine on PCRE2 (only Linux
+has that in Sublime's process), driving the panel with commands (closes other panels).
+
+## Pitfalls
+- A drop replays the release at the press position, so only start a drag on a tab
+  itself (`on_tab`): on its close button the tab would close. Test: `test/empty.sh`.
+- Side bar rows are not children in screen order. Headings are `header_label_control`
+  0x9450e8, entries `fading_label_control` 0x9346b0; tell them apart by that.
+- An emptied group is not empty to the API: it gets a blank transient sheet.
+- No font characters as icons: some fonts clip or lack them. Add a shape to `icons.c`.
+- Never assume a control's type from its position: check `is_label()` or the
+  vtable first. Splitting changes the side bar rows (Open Files becomes Group 1/2),
+  and reading a font from a non-label crashed. Regression test: `test/groups.sh`
+  with `OPEN_FILES=1 FOLDER=...`.
+- Never hardcode UI colors: `src/ui/palette.c` derives them from the side bar's native
+  fill and label colors plus the scheme's accent, and enforces contrast. Check with
+  `MY_THEME=1` (copies the user's theme) and a light theme; `test/select.sh`.
+- Crashes: `coredumpctl list`, then gdb on the dump; stmod.so has symbols.
+
+## Terminal glyph widths
+sublime_term puts cells in a text view, so fallback glyphs of the wrong width
+(U+23BF, U+2605, CJK) shift the line. Fix: position each cell on the grid.
+
+## Testing
+`make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).
+Test windows must stay on workspace 2 and never take focus; render.sh enforces it
+(it also stops if the user changes focus while it starts: just rerun).
+
+Pass an input script (`test/drag.sh`, `test/panes.sh`) as the third argument.
+
+Native tab drag already detaches a floating tab; the window gets motion events
+throughout, then the release.
+
+Verified: fill rect draws identically in software and OpenGL. Color bytes are RGBA.

@@ -1,0 +1,148 @@
+"""Sublime API calls for the UI mod, which does everything else."""
+import os
+import tempfile
+
+import sublime
+import sublime_plugin
+
+from .lib import ipc, panes
+
+
+def project(window):
+    """Folders, then open files; those with unsaved edits first."""
+    files = [(not v.is_dirty(), v.file_name()) for v in window.views() if v.file_name()]
+    lines = ["D" + f for f in window.folders()]
+    return "\n".join(lines + [("O" if saved else "M") + f for saved, f in sorted(set(files))])
+
+
+def unsaved_texts(window):
+    """The files with unsaved edits, and temporary copies of them that the hook deletes."""
+    lines, seen = [], set()
+    for v in window.views():
+        if v.is_dirty() and v.file_name() and v.file_name() not in seen:
+            seen.add(v.file_name())
+            fd, path = tempfile.mkstemp(prefix="stmod-text-", dir=os.path.dirname(os.environ["STMOD_SOCKET"]))
+            with open(fd, "w", encoding="utf-8", errors="replace", newline="") as f:
+                f.write(v.substr(sublime.Region(0, v.size())))
+            lines += ["M" + v.file_name(), "T" + path]
+    return lines
+
+
+def excluded(window):
+    """Files (X) and folders (N) to skip, from the settings and the project."""
+    view = window.active_view()
+    settings = view.settings() if view else sublime.load_settings("Preferences.sublime-settings")
+    keys = {"file_exclude_patterns": "X", "binary_file_patterns": "X", "folder_exclude_patterns": "N"}
+    lines = [kind + p for key, kind in keys.items() for p in settings.get(key) or []]
+    for path, folder in zip(window.folders(), (window.project_data() or {}).get("folders", [])):
+        for key, kind in keys.items():
+            for p in folder.get(key, []):
+                lines += [kind + path + "/" + p.lstrip("/"), kind + path + "/*/" + p.lstrip("/")]
+    return lines
+
+
+def search_project(window, ignore):
+    lines = [l for l in project(window).split("\n") if l[:1] != "M"] + unsaved_texts(window)
+    return "\n".join(lines + (excluded(window) if ignore else []))
+
+
+def show_results(window, path, query):
+    with open(path, encoding="utf-8", errors="replace") as f:
+        text = f.read()
+    os.unlink(path)
+    view = window.new_file()
+    view.set_name("Search: " + query)
+    view.set_scratch(True)
+    view.assign_syntax("Packages/Default/Find Results.hidden-tmLanguage")
+    view.settings().set("result_file_regex", r"^([^ \t].*):$")
+    view.settings().set("result_line_regex", r"^ +([0-9]+):")
+    view.run_command("append", {"characters": text})
+
+
+def handle(msg):
+    window = sublime.active_window()
+    kind, _, rest = msg.partition(" ")
+    if kind == "drop":
+        side, *at = rest.split()
+        panes.drop(side, *map(float, at))
+    elif kind == "grab":
+        panes.grab(*map(float, rest.split()))
+    elif kind == "released":
+        sublime.set_timeout(panes.released, 50)  # once the tab has moved
+    elif kind == "project":
+        gen, ignore = rest.split()
+        ipc.send("W %s\n%s" % (gen, search_project(window, ignore == "1")))
+    elif kind in ("confirm", "apply"):
+        gen, _, text = rest.partition(" ")
+        if kind == "apply" or sublime.ok_cancel_dialog(text, "Replace"):
+            ipc.send("Y %s\n%s" % (gen, project(window)))
+    elif kind == "error":
+        sublime.error_message(rest)
+    elif kind == "editor":
+        show_results(window, *rest.split("\n", 1))
+    elif kind == "open":
+        preview, line, col, path = rest.split(" ", 3)
+        flags = sublime.ENCODED_POSITION | (sublime.TRANSIENT if preview == "1" else 0)
+        window.open_file("%s:%s:%s" % (path, line, col), flags)
+
+
+_colors = None
+
+
+def send_colors(view):
+    """Accent and match colors of the color scheme in use."""
+    global _colors
+    if view is None or view.settings().get("is_widget"):
+        return
+    style = view.style()
+    accent = style.get("accent") or style.get("caret") or ""
+    match = style.get("find_highlight") or style.get("highlight") or accent
+    msg = "C %s %s" % (accent[1:7], match[1:7])
+    if len(msg) == 15 and msg != _colors and ipc.send(msg):
+        _colors = msg
+
+
+class StmodColors(sublime_plugin.EventListener):
+    def on_activated(self, view):
+        send_colors(view)
+
+    def on_load(self, view):
+        send_colors(view)
+
+
+class StmodPanes(sublime_plugin.EventListener):
+    def on_pre_close(self, view):
+        panes.closing(view)
+
+    def on_close(self, view):
+        panes.closed(view)
+
+
+class StmodSearchCommand(sublime_plugin.WindowCommand):
+    """Show the side bar search, looking for the selected text if there is any."""
+
+    def run(self):
+        self.window.set_sidebar_visible(True)
+        if not self.window.folders():  # Sublime hides a side bar with nothing in it
+            sublime.status_message("Open a folder to search")
+        view = self.window.active_view()
+        text = view.substr(view.sel()[0]) if view and view.sel() else ""
+        ipc.send("F " + text if text and "\n" not in text and len(text) < 200 else "F")
+
+
+def refresh_colors():
+    window = sublime.active_window()
+    send_colors(window.active_view() if window else None)
+
+
+def plugin_loaded():
+    ipc.start(handle)
+    prefs = sublime.load_settings("Preferences.sublime-settings")
+    for key in ("color_scheme", "theme"):
+        prefs.clear_on_change("stmod_" + key)
+        prefs.add_on_change("stmod_" + key, lambda: sublime.set_timeout(refresh_colors, 200))
+    refresh_colors()
+
+
+def plugin_unloaded():
+    ipc.stop()
