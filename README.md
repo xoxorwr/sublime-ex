@@ -2,9 +2,9 @@
 
 A UI mod for Sublime Text.
 
-
-https://github.com/user-attachments/assets/4bf14e53-e215-4182-9e9f-4927fbdbf95f
-
+| | |
+|:---:|:---:|
+| https://github.com/user-attachments/assets/4bf14e53-e215-4182-9e9f-4927fbdbf95f | ![aa](docs/screenshot-term.png) |
 
 ## Features
 
