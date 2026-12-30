@@ -209,6 +209,11 @@ def one_line(view):
     return text if "\n" not in text and len(text.encode("utf-8", "replace")) < 256 else ""
 
 
+def loaded():
+    """Whether Sublime runs with the mod; the plugin alone does nothing."""
+    return "STMOD_HOOK_SOCKET" in os.environ
+
+
 class StmodFindCommand(sublime_plugin.WindowCommand):
     """Find in the view, or with replace, replace. action: next, previous or close."""
 
@@ -225,7 +230,7 @@ class StmodFindCommand(sublime_plugin.WindowCommand):
 
     def is_enabled(self, **args):
         view = self.window.active_view()
-        return view is not None and terminals.number(view) is None
+        return loaded() and view is not None and terminals.number(view) is None
 
 
 class StmodSearchCommand(sublime_plugin.WindowCommand):
@@ -239,6 +244,9 @@ class StmodSearchCommand(sublime_plugin.WindowCommand):
         text = view.substr(view.sel()[0]) if view and view.sel() else ""
         ipc.send("F " + text if text and "\n" not in text and len(text) < 200 else "F")
 
+    def is_enabled(self):
+        return loaded()
+
 
 class StmodTerminalCommand(sublime_plugin.WindowCommand):
     """Show or hide the terminal; with new, open another one."""
@@ -246,6 +254,9 @@ class StmodTerminalCommand(sublime_plugin.WindowCommand):
     def run(self, new=False):
         send_look()
         ipc.send(("N " if new else "P ") + folder_of(self.window))
+
+    def is_enabled(self, new=False):
+        return loaded()
 
 
 def refresh_colors():

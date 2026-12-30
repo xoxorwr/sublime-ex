@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds Ghostty's terminal library into build/ghostty. Needs git and Zig 0.17.
-# GHOSTTY_SRC=folder: use sources you already have.
+# GHOSTTY_SRC=folder: use sources you already have. ZIG_FLAGS: more options for zig build.
 set -e
 commit=67edd20a0292629da7e01b64973de19d356df487
 cd "$(dirname "$0")/.."
@@ -15,6 +15,7 @@ if [ -z "$GHOSTTY_SRC" ] && [ "$(git -C "$src" rev-parse HEAD 2>/dev/null)" != "
   git -C "$src" checkout -q FETCH_HEAD
 fi
 cd "$src"
-"${ZIG:-zig}" build -Demit-lib-vt=true -Doptimize=ReleaseFast -Dcpu=baseline -p "$out"
+"${ZIG:-zig}" build -Demit-lib-vt=true -Doptimize=ReleaseFast -Dcpu=baseline -p "$out" $ZIG_FLAGS
+cp LICENSE "$out/"
 [ -n "$GHOSTTY_SRC" ] || rm -rf "$src"
 touch "$out/lib/libghostty-vt.a"

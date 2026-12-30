@@ -16,6 +16,7 @@ if [ -n "${MY_THEME:-}" ]; then  # copies of the user's theme and scheme, read o
     > "$out/config/sublime-text/Packages/User/Preferences.sublime-settings"
 fi
 [ -z "${OPEN_FILES:-}" ] || cp "$root/test/setup_open_files.py" "$out/config/sublime-text/Packages/User/"
+make -s -C "$root" build/testwin || exit 1
 exec 4< <(exec "$root/build/testwin")
 wpid=$!
 trap 'kill $wpid 2>/dev/null' EXIT
@@ -31,7 +32,7 @@ xpid=$!
 read -r -t 10 num <&3 || { echo "Xephyr failed"; cat "$out/xephyr.log"; kill $xpid; exit 1; }
 DISPLAY=:$num GDK_BACKEND=x11 XDG_CONFIG_HOME=$out/config XDG_CACHE_HOME=$out/cache \
   STMOD_TEST=1 LD_PRELOAD=${HOOK:-$root/build/stmod.so} \
-  FOLDER="${FOLDER:-}" setsid /opt/sublime_text/sublime_text --multiinstance -w -n "$root/src/main.c" "$root/Makefile" ${FOLDER:+"$FOLDER"} ${FOLDER2:+"$FOLDER2"} >"$out/log" 2>&1 &
+  FOLDER="${FOLDER:-}" setsid "${SUBLIME_DIR:-/opt/sublime_text}/sublime_text" --multiinstance -w -n "$root/src/main.c" "$root/Makefile" ${FOLDER:+"$FOLDER"} ${FOLDER2:+"$FOLDER2"} >"$out/log" 2>&1 &
 spid=$!
 for _ in $(seq 60); do grep -q renderer= "$out/log" 2>/dev/null && break; sleep .2; done
 sleep 1.5

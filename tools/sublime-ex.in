@@ -1,0 +1,4 @@
+#!/bin/sh
+# Starts Sublime Text with the mod. SUBLIME_DIR: where Sublime Text is, if not in the usual place.
+export LD_PRELOAD="@LIBDIR@/sublime-ex/stmod.so${LD_PRELOAD:+:$LD_PRELOAD}"
+exec "${SUBLIME_DIR:-@SUBLIME_DIR@}/sublime_text" "$@"

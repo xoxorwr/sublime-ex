@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Sublime Text (sublime-ex)
+GenericName=Text Editor
+Exec=sublime-ex %F
+Icon=sublime-text
+Terminal=false
+MimeType=text/plain;
+Categories=TextEditor;Development;
+StartupNotify=true
+StartupWMClass=sublime_text

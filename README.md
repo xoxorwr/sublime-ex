@@ -11,15 +11,37 @@ A UI mod for Sublime Text.
 
 ## Install
 
-Requires Sublime Text build 4215 (x86-64, X11) in `/opt/sublime_text`, and Zig 0.17 to build.
+Requires Sublime Text build 4215 on Linux (x86-64, X11). Building needs git, Python 3 and Zig 0.17.
 
 ```sh
 make
-ln -s "$PWD/plugin" ~/.config/sublime-text/Packages/stmod
+sudo make install
 ```
+
+If Sublime Text is not in `/opt/sublime_text`, add `SUBLIME_DIR=/its/folder` to `make install`.
 
 ## Use
 
-Quit Sublime Text, then run `./run.sh`.
+Quit Sublime Text, then run `sublime-ex`.
 
 Each feature page has its key bindings.
+
+## Packaging
+
+```sh
+make
+make install DESTDIR="$pkgdir" PREFIX=/usr
+```
+
+Needs Sublime Text, exactly build 4215: the mod turns itself off with any other. Building
+needs a C compiler, make, git, Python 3 and Zig 0.17.
+
+| Variable | Default |
+|---|---|
+| `PREFIX` | `/usr/local` |
+| `LIBDIR` | `$PREFIX/lib` |
+| `SUBLIME_DIR` | `/opt/sublime_text` |
+
+To build without network, get Ghostty at the commit in `tools/ghostty.sh`, run
+`zig build --fetch=needed -Demit-lib-vt=true` in it, then build with
+`GHOSTTY_SRC=/path/to/ghostty make`.
