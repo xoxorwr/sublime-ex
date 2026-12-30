@@ -24,7 +24,9 @@ int look_set(const char *msg) {
     double em;
     if (sscanf(msg, "%6x %6x %6x %6x %6x %6x %6x %6x %6x %lf %n", c, c + 1, c + 2, c + 3, c + 4, c + 5, c + 6, c + 7, c + 8, &em, &at) < 10 || !at) return 0;
     look = (term_look){ .bg = from_hex(c[0]), .fg = from_hex(c[1]), .cursor = from_hex(c[2]) };
-    look.select = mix(look.bg, look.fg, 0.25);
+    scheme_bg = look.bg;
+    scheme_fg = look.fg;
+    look.select = scheme_select ? scheme_select : mix(look.bg, look.fg, 0.25);
     snprintf(look.face, sizeof look.face, "%s", msg[at] ? msg + at : "monospace");
     int dark = contrast(look.bg, 0xffffffff) > contrast(look.bg, 0xff000000);
     look.ansi[0] = dark ? mix(look.bg, 0xff000000, 0.5) : 0xff000000;

@@ -3,9 +3,10 @@
 //   search_run.c      runs a search, takes in the results
 //   search_replace.c  replaces in files
 //   search_tree.c     visible rows: list or tree, collapsing, selection
-//   search_input.c    keyboard editing
-//   search_view.c     layout and clicks; draws with search_fields.c, search_rows.c
+//   search_input.c    keys, history
+//   search_view.c     layout and clicks; draws with search_rows.c
 #pragma once
+#include "field.h"
 #include "project.h"
 #include "results.h"
 #include "sidebar.h"
@@ -13,7 +14,6 @@
 
 enum { ROW_H = 22, F_LIST = NFIELDS }; // F_LIST: focus is on the results
 
-typedef struct { char s[256]; int len, caret, anchor; } field; // selection: anchor to caret
 enum { N_DIR, N_FILE, N_HIT };
 typedef struct {
     int kind, depth, index, end, count, open; // index: file or hit; folders: files index..end
@@ -81,18 +81,15 @@ void rows_forget_folders(void);
 
 // search_input.c
 int search_key(event *e); // -1: not ours, 0: ours but make text of it, 1: done
-void field_insert(field *f, const char *s, int n);
-void field_select_all(field *f);
-void field_set(field *f, const char *s);
-static inline int sel_from(field *f) { return f->anchor < f->caret ? f->anchor : f->caret; }
-static inline int sel_to(field *f) { return f->anchor > f->caret ? f->anchor : f->caret; }
+void find_type(int i, const char *s); // into a field, over its selection
+void find_keep(void);                 // remember what the fields hold
+int find_browse(int i, int dir);      // through what they held before
 void search_focus(void);
 int search_has_focus(void);
 int search_blur(void);    // returns whether it had focus
 
 // search_view.c
+extern ui_state search_ui;
 void search_draw(sidebar *s, void *ctx, double width, double height);
 void search_click(double x, double y, uint32_t mods);
-int search_drag(double x); // selecting with the mouse; returns whether anything changed
-void search_release(void);
 void search_wheel(event *e);

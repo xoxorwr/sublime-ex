@@ -3,7 +3,7 @@
 #include "panes.h"
 
 static struct { void *win; double x0, y0, x, y; int active, zone; void *over; rect aim; // aim: with ZONE_EXTRA
-    void *font; char label[64]; } drag; // font: it is one of ours
+    skin k; char label[64]; } drag; // k: with a font if it is one of ours
 drag_place drag_extra;
 static const char *const sides[] = { "", "center", "left", "right", "top", "bottom" };
 
@@ -26,7 +26,7 @@ static int drop_zone(pane *p, double x, double y, rect *out) {
     r.t += p->tabs_h;
     if (r.r <= r.l || r.b <= r.t) return ZONE_NONE;
     *out = r;
-    if (y < r.t) return drag.font ? ZONE_CENTER : ZONE_NONE; // Sublime handles its own tabs there
+    if (y < r.t) return drag.k.font ? ZONE_CENTER : ZONE_NONE; // Sublime handles its own tabs there
     return drag_zone(r, x, y, out);
 }
 
@@ -138,11 +138,11 @@ int drag_event(void *win, event *e) {
     return event_pass(win, e);
 }
 
-void drag_carry(void *win, double x, double y, void *font, const char *label, const rect *aim) {
+void drag_carry(void *win, double x, double y, skin k, const char *label, const rect *aim) {
     rect r;
     drag.win = win;
     drag.active = 1;
-    drag.font = font;
+    drag.k = k;
     snprintf(drag.label, sizeof drag.label, "%s", label);
     drag.x = x; drag.y = y;
     pane *p = pane_at(win, x, y);
@@ -168,11 +168,13 @@ void drag_draw(void *win, void *ctx) {
     rect r;
     if (!drag.active || drag.win != win) return;
     pane *p = pane_at(win, drag.x, drag.y);
-    if (drag.zone == ZONE_EXTRA) fill(ctx, drag.aim, 0x60ff9a4c);
-    else if (p && drop_zone(p, drag.x, drag.y, &r)) fill(ctx, r, 0x60ff9a4c);
-    if (!drag.font) return;
-    run *g = shape(drag.font, drag.label);
+    uint32_t tint = ((scheme_accent ? scheme_accent : 0xffff9a4c) & 0xffffff) | 0x60000000;
+    if (drag.zone == ZONE_EXTRA) fill(ctx, drag.aim, tint);
+    else if (p && drop_zone(p, drag.x, drag.y, &r)) fill(ctx, r, tint);
+    if (!drag.k.font) return;
+    run *g = shape(drag.k.font, drag.label);
     r = (rect){ drag.x + 12, drag.y + 8, drag.x + 32 + g->w, drag.y + 20 + g->h };
-    fill(ctx, r, 0xff000000);
-    text(ctx, drag.font, drag.label, r.l + 10, r.t + 6, 0xffffffff);
+    fill(ctx, r, drag.k.c.border);
+    fill(ctx, (rect){ r.l + 1, r.t + 1, r.r - 1, r.b - 1 }, drag.k.c.bg);
+    text(ctx, drag.k.font, drag.label, r.l + 10, r.t + 6, drag.k.c.fg);
 }

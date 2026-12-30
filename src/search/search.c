@@ -121,7 +121,7 @@ static int do_show(void *str) { // with the text to look for, if any
     sidebar_show_mode(active_win, MODE_SEARCH);
     if (*(char *)str) {
         field_select_all(&find.f[F_QUERY]);
-        field_insert(&find.f[F_QUERY], str, strlen(str));
+        find_type(F_QUERY, str);
     }
     free(str);
     search_focus();
@@ -132,17 +132,17 @@ static int do_restart(void *unused) { find_again(); return do_repaint(unused); }
 void search_repaint(void) { on_main_thread(do_repaint, NULL); }
 void search_restart(void) { on_main_thread(do_restart, NULL); }
 
-// "F" or "F text": show and focus. "C accent match": scheme colors, as rrggbb. "W gen",
+// "F" or "F text": show and focus. "C accent match red green yellow select": scheme colors, as rrggbb. "W gen",
 // then lines with the project: search there. "Y gen", then the same: go ahead with that
 // replace (-1: undo).
 void search_message(char *m) {
     int gen;
-    unsigned a, b;
     char *lines = strchr(m, '\n');
     if (*m == 'F') on_main_thread(do_show, strdup(m[1] ? m + 2 : ""));
-    else if (sscanf(m, "C %6x %6x", &a, &b) == 2) {
-        scheme_accent = 0xff000000 | __builtin_bswap32(a << 8);
-        scheme_match = 0xff000000 | __builtin_bswap32(b << 8);
+    else if (*m == 'C') {
+        uint32_t *to[] = { &scheme_accent, &scheme_match, &scheme_red, &scheme_green, &scheme_yellow, &scheme_select };
+        char *at = m + 1;
+        for (int i = 0; i < 6 && *at; i++) *to[i] = 0xff000000 | __builtin_bswap32((uint32_t)strtoul(at, &at, 16) << 8);
         search_repaint();
     } else if (sscanf(m, "Y %d", &gen) == 1) {
         project p = project_parse(lines ? lines : "");

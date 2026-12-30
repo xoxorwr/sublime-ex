@@ -115,7 +115,7 @@ int sidebar_event(void *win, event *e) {
             return r;
         }
         if (type != EV_BUTTON && type != EV_MOTION && type != EV_WHEEL) continue;
-        if (type == EV_BUTTON && !m.pressed && pressed == s->box) { pressed = NULL; search_release(); return 1; }
+        if (type == EV_BUTTON && !m.pressed && pressed == s->box) { pressed = NULL; field_release(); return 1; }
         rect b = *bounds(s->box);
         double x = m.x - bounds(up)->l - b.l, y = m.y - bounds(up)->t - b.t;
         int search = s->mode == MODE_SEARCH;
@@ -123,14 +123,14 @@ int sidebar_event(void *win, event *e) {
         int inside = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (search ? b.b - b.t : STRIP_H);
         int tab = !inside || y >= STRIP_H ? 0 : x < s->tab_w[0] ? 1 : x < s->tab_w[0] + s->tab_w[1] ? 2 : 0;
         if (tab != s->hover) { s->hover = tab; repaint(win); }
-        if (type == EV_MOTION && search && pressed != s->box && ui_move(inside ? x : -1, inside ? y : -1)) repaint(win);
+        if (type == EV_MOTION && search && pressed != s->box && ui_move(&search_ui, inside ? x : -1, inside ? y : -1)) repaint(win);
         if (type == EV_WHEEL && inside && search) {
             search_wheel(e);
             repaint(win);
             return 1;
         }
         if (type == EV_MOTION && pressed == s->box) {
-            if (search && search_drag(x)) repaint(win);
+            if (search && field_drag(x)) repaint(win);
             return 1;
         }
         if (type != EV_BUTTON || !m.pressed) continue;
@@ -147,6 +147,24 @@ int sidebar_event(void *win, event *e) {
     return -1;
 }
 
+skin ui_skin(void *win, char *editor) {
+    for (int i = 0; i < MAX_BARS; i++) {
+        sidebar *s = &bars[i];
+        if (!s->box || s->win != win || !s->bg) continue;
+        uint32_t bg = theme_fill(s->box); // it may be hidden, or drawn after this, and the theme have changed
+        sidebar_style(s, bg >> 24 >= 200 ? bg : s->bg);
+        if (s->font) return s->k;
+    }
+    return (skin){ editor ? ui_font(editor) : NULL, palette_make(scheme_bg, scheme_fg) }; // it was never shown
+}
+
+static ctl_draw_fn *orig_thumb_draw;
+static void thumb_draw(void *thumb, void *ctx) {
+    last_fill = 0;
+    orig_thumb_draw(thumb, ctx);
+    if (last_fill >> 24) theme_thumb = last_fill;
+}
+
 void sidebar_show_mode(void *win, int mode) {
     for (int i = 0; i < MAX_BARS; i++)
         if (bars[i].box && bars[i].win == win) sidebar_set_mode(&bars[i], mode);
@@ -158,5 +176,5 @@ void sidebar_repaint_all(void) {
 }
 
 int sidebar_install(void) {
-    return host_hook_boxes(box_draw, &orig_box_draw, box_layout, &orig_box_layout);
+    return host_hook_boxes(box_draw, &orig_box_draw, box_layout, &orig_box_layout) || host_hook_thumbs(thumb_draw, &orig_thumb_draw);
 }

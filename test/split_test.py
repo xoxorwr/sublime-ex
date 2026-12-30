@@ -28,3 +28,10 @@ for seed in range(500):
         assert all(n[0] <= o[0] and n[1] <= o[1] and n[2] >= o[2] and n[3] >= o[3] for n, o in zip(new, old))
         l = l2
 print("split and close geometry ok")
+
+from plugin.lib.keep_case import keep_case  # the cases of test/search_test.c
+for match, to, want in (("NEEDLE", "pin", "PIN"), ("needle", "Pin", "pin"), ("Needle", "pin", "Pin"), ("needleBox", "PinBox", "pinBox"),
+                        ("12", "pin", "pin"), ("Foo-BAR", "one-two", "One-TWO"), ("FOO_bar", "one_two", "ONE_two"),
+                        ("FOO_BAR", "onetwo", "ONETWO"), ("", "Pin", "Pin")):
+    assert keep_case(match, to) == want, (match, to, keep_case(match, to))
+print("preserve case ok")

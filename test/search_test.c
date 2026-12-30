@@ -1,7 +1,6 @@
 // Search helpers without Sublime: make check
 #include "filters.h"
 #include "git.h"
-#include "history.h"
 #include "keep_case.h"
 #include "search.h"
 #include "str.h"
@@ -36,7 +35,7 @@ static void filtered(const char *text, const char *want) {
     filters_free(&f);
 }
 
-static void type(const char *s) { find.f[F_REPLACE] = (field){ 0 }; field_insert(&find.f[F_REPLACE], s, strlen(s)); }
+static void type(const char *s) { find.f[F_REPLACE] = (field){ 0 }; find_type(F_REPLACE, s); }
 
 int main(void) {
     cased("NEEDLE", "pin", "PIN"); cased("needle", "Pin", "pin"); cased("Needle", "pin", "Pin");
@@ -47,15 +46,15 @@ int main(void) {
     assert(git_letter("UU") == '!' && git_letter("AA") == '!' && git_letter("R ") == 'R');
 
     const char *now = find.f[F_REPLACE].s; // this field does not start searches
-    type("one"); history_keep(); type("two"); history_keep(); history_keep(); type("dra");
-    assert(!history_move(F_REPLACE, 1));
-    assert(history_move(F_REPLACE, -1) && !strcmp(now, "two"));
-    assert(history_move(F_REPLACE, -1) && !strcmp(now, "one") && !history_move(F_REPLACE, -1));
-    assert(history_move(F_REPLACE, 1) && history_move(F_REPLACE, 1) && !strcmp(now, "dra") && !history_move(F_REPLACE, 1));
+    type("one"); find_keep(); type("two"); find_keep(); find_keep(); type("dra");
+    assert(!find_browse(F_REPLACE, 1));
+    assert(find_browse(F_REPLACE, -1) && !strcmp(now, "two"));
+    assert(find_browse(F_REPLACE, -1) && !strcmp(now, "one") && !find_browse(F_REPLACE, -1));
+    assert(find_browse(F_REPLACE, 1) && find_browse(F_REPLACE, 1) && !strcmp(now, "dra") && !find_browse(F_REPLACE, 1));
     char many[20];
-    for (int i = 0; i < 60; i++) { sprintf(many, "t%d", i); type(many); history_keep(); }
+    for (int i = 0; i < 60; i++) { sprintf(many, "t%d", i); type(many); find_keep(); }
     int back = 0;
-    while (history_move(F_REPLACE, -1)) back++;
+    while (find_browse(F_REPLACE, -1)) back++;
     assert(back == 49 && !strcmp(now, "t10"));
 
     shown("\t  int needle;", "needle");

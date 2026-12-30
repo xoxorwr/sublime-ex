@@ -26,16 +26,9 @@ static void tell(const char *what, tab *b, const char *more) {
     ipc_send(msg, snprintf(msg, sizeof msg, "%s %d %s", what, b->id, more));
 }
 
-// The part of the window a tab is in, if it is in front in its pane.
-static char *box_of(tab *b, pane **where) {
-    for (int i = 0; i < npanes; i++)
-        if (pane_alive(&panes[i])) for (char *c = pane_box(panes[i].ctl); is_control(c); c = sibling(c))
-            if (box_sheet(c) == b->sheet) { *where = &panes[i]; return c; }
-    return NULL;
-}
 static void redraw(tab *b) {
     pane *p;
-    char *box = b->sheet ? box_of(b, &p) : NULL;
+    char *box = b->sheet ? sheet_box(b->sheet, &p) : NULL;
     if (box) repaint_area(p->win, place(box));
 }
 
@@ -167,7 +160,7 @@ int tab_event(void *win, event *e) {
     pane *p = NULL;
     tab *b = held;
     char *box = NULL;
-    if (b && b->t) box = box_of(b, &p);
+    if (b && b->t) box = sheet_box(b->sheet, &p);
     else {
         held = NULL;
         p = pane_at(win, m.x, m.y);
@@ -183,11 +176,11 @@ int tab_event(void *win, event *e) {
         if (!m.pressed && !held) return -1;
         held = m.pressed ? b : NULL;
         if (m.button == B_LEFT) event_pass(win, e); // moves the focus
-        box = box_of(b, &p);
+        box = sheet_box(b->sheet, &p);
         if (!box) return 1;
     }
     if (view_mouse(b->t, e, place(box), m.x, m.y)) redraw(b);
     return type == EV_MOTION && !held ? -1 : 1;
 }
 
-int tab_install(void) { return host_hook_sheets(box_layout, &orig_layout, text_draw, &orig_draw, gone); }
+int tab_install(void) { return host_hook_sheets(box_layout, &orig_layout, text_draw, &orig_draw) || host_on_sheet_gone(gone); }

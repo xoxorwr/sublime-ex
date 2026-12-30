@@ -1,5 +1,6 @@
 // Drag a tab onto a pane to split it, with a preview of the result.
 #pragma once
+#include "palette.h"
 #include "sublime.h"
 
 enum { ZONE_NONE, ZONE_CENTER, ZONE_LEFT, ZONE_RIGHT, ZONE_TOP, ZONE_BOTTOM, ZONE_EXTRA };
@@ -17,5 +18,5 @@ typedef struct {
 extern drag_place drag_extra;
 
 // Something of our own that can become a tab.
-void drag_carry(void *win, double x, double y, void *font, const char *label, const rect *aim); // it is being dragged here; aim: over a place of our own
+void drag_carry(void *win, double x, double y, skin k, const char *label, const rect *aim); // it is being dragged here; aim: over a place of our own
 int drag_land(char *where, size_t size); // ends that; whether it was over a pane: "side x y"

@@ -1,0 +1,13 @@
+[
+    // Only while the find box is open over the view.
+    { "keys": ["f3"], "command": "stmod_find", "args": { "action": "next" }, "context": [{ "key": "stmod_find_open" }] },
+    { "keys": ["shift+f3"], "command": "stmod_find", "args": { "action": "previous" }, "context": [{ "key": "stmod_find_open" }] },
+    { "keys": ["escape"], "command": "stmod_find", "args": { "action": "close" }, "context": [
+        { "key": "stmod_find_open" },
+        { "key": "num_selections", "operand": 1 },
+        { "key": "auto_complete_visible", "operand": false },
+        { "key": "popup_visible", "operand": false },
+        { "key": "overlay_visible", "operand": false },
+        { "key": "panel_visible", "operand": false }
+    ] }
+]

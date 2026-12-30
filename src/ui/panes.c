@@ -55,6 +55,13 @@ pane *pane_at(void *win, double x, double y) {
     return NULL;
 }
 
+char *sheet_box(void *sheet, pane **where) {
+    for (int i = 0; i < npanes; i++)
+        if (pane_alive(&panes[i])) for (char *c = pane_box(panes[i].ctl); is_control(c); c = sibling(c))
+            if (box_sheet(c) == sheet) { *where = &panes[i]; return c; }
+    return NULL;
+}
+
 int panes_install(void) {
     return host_hook_panes(pane_draw, &orig_pane_draw);
 }

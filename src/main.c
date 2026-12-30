@@ -4,12 +4,13 @@
 #include "panes.h"
 #include "search.h"
 #include "term.h"
+#include "widget.h"
 
 static int over_panel(void *win, void *pane, double x, double y, rect *out) {
     return tab_in_front(pane) && panel_landing(win, x, y, out);
 }
 
-static void on_message(char *msg) { if (!panel_message(msg)) search_message(msg); }
+static void on_message(char *msg) { if (!panel_message(msg) && !widget_message(msg)) search_message(msg); }
 
 static void on_draw(void *win, void *ctx) {
     static int done;
@@ -27,6 +28,7 @@ static int on_event(void *win, event *e) {
     if (type == EV_CLOSED && active_win == win) active_win = NULL;
     if (type == EV_CLOSED) panes_forget(win);
     int ours = panel_event(win, e);
+    if (ours < 0) ours = widget_event(win, e);
     if (ours < 0) ours = tab_event(win, e);
     if (ours < 0) ours = sidebar_event(win, e);
     return ours >= 0 ? ours : drag_event(win, e);
@@ -36,5 +38,5 @@ __attribute__((constructor)) static void init(void) {
     if (!host_attach()) return;
     ipc_init();
     drag_extra = (drag_place){ over_panel, tab_dock };
-    if (panes_install() || sidebar_install() || panel_install() || tab_install() || host_hook_windows((window_hooks){ on_draw, on_event })) perror("[stmod] hooks");
+    if (panes_install() || sidebar_install() || panel_install() || tab_install() || widget_install() || host_hook_windows((window_hooks){ on_draw, on_event })) perror("[stmod] hooks");
 }

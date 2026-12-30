@@ -146,25 +146,6 @@ static void editor_layout(void *editor) {
     group_place(p->root, p->r);
 }
 
-static void *label_font_of(char *c, int depth) {
-    if (is_label(c)) return label_font(c);
-    void *f = NULL;
-    int i = 0;
-    if (depth) for (char *k = child(c); !f && is_control(k) && i++ < 50; k = sibling(k)) f = label_font_of(k, depth - 1);
-    return f;
-}
-
-// The status bar's: the last there is, as the console, which can follow it, has no labels.
-static void *bar_font(char *editor) {
-    void *last = NULL;
-    int i = 0;
-    for (char *k = child(editor); is_control(k) && i++ < 50; k = sibling(k)) {
-        void *f = k == editor_panes(editor) ? NULL : label_font_of(k, 4);
-        if (f) last = f;
-    }
-    return last;
-}
-
 static int has_hide(panel *p, group *g) { return g->r.t == p->r.t && g->r.r == p->r.r; }
 static rect part(group *g, int what) { // where a thing in its bar is
     double y = g->r.t + 1, x = g->r.l + 4, w = g->n ? fmin(150, floor(fmax(g->r.r - g->r.l - 80, 0) / g->n)) : 0;
@@ -207,8 +188,10 @@ static void small_icon(void *ctx, int id, rect r, int hot, const palette *c) {
     icon(ctx, id, (r.l + r.r - ICON_SIZE) / 2, (r.t + r.b - ICON_SIZE) / 2, hot ? c->fg : c->dim);
 }
 
-static void draw_group(panel *p, group *g, void *ctx, void *f, const palette *c) {
+static void draw_group(panel *p, group *g, void *ctx, const skin *k) {
     int hot = p->hot.g == g ? p->hot.at : AT_NOTHING, focused = p->focused && g == p->g;
+    const palette *c = &k->c;
+    void *f = k->font;
     for (int i = 0; i < g->n && f; i++) {
         rect r = part(g, i);
         int over = hot == i || hot == AT_CLOSE + i;
@@ -238,11 +221,11 @@ static void editor_draw(void *editor, void *ctx) {
     if (!p) return;
     p->win = cur_win;
     if (!p->open || !look.cell_w || p->r.b <= p->r.t) return;
-    palette c = palette_make(look.bg, look.fg);
-    void *f = bar_font(editor);
+    skin k = ui_skin(p->win, editor);
+    palette c = k.c;
     fill(ctx, p->r, c.bg);
     group_place(p->root, p->r); // the font may have changed
-    for (group *g = group_first(p->root); g; g = group_next(g)) draw_group(p, g, ctx, f, &c);
+    for (group *g = group_first(p->root); g; g = group_next(g)) draw_group(p, g, ctx, &k);
     draw_lines(p, p->root, ctx, &c);
     fill(ctx, (rect){ p->r.l, p->r.t, p->r.r, p->r.t + 1 }, p->held.at == AT_EDGE || p->hot.at == AT_EDGE ? c.accent : c.border);
 }
@@ -299,7 +282,7 @@ static void drag_tab(panel *p, event *e, double x, double y, spot at) {
     rect o = *bounds(p->editor), r;
     int in = aim(p, x, y, &r);
     r = (rect){ r.l + o.l, r.t + o.t, r.r + o.l, r.b + o.t };
-    drag_carry(p->win, m.x, m.y, bar_font(p->editor), g->tabs[p->held.at]->name, in ? &r : NULL);
+    drag_carry(p->win, m.x, m.y, ui_skin(p->win, p->editor), g->tabs[p->held.at]->name, in ? &r : NULL);
 }
 static void drop_tab(panel *p, spot from) {
     char where[80];
@@ -314,6 +297,11 @@ static void drop_tab(panel *p, spot from) {
         set_focus(p, 0);
         remove_tab(p, from.g, from.at);
     }
+}
+
+void panel_blur(void *win) {
+    panel *p = panel_in(win);
+    if (p) set_focus(p, 0);
 }
 
 int panel_has_focus(void *win) {

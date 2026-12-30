@@ -4,17 +4,10 @@ A UI mod for Sublime Text.
 
 ## Features
 
-- Search and replace in the side bar
-  <img width="1032" height="679" alt="screenshot-search" src="https://github.com/user-attachments/assets/daa6f9cc-8515-4a7c-9630-db0ea6435779" />
-
-- Terminal with tabs
-  <img width="1032" height="679" alt="screenshot-term" src="https://github.com/user-attachments/assets/473519e0-8433-44bc-8062-39e1620587c5" />
-
-- Drag and drop tabs to split the editor with the mouse
-
-https://github.com/user-attachments/assets/22ec9939-5ce5-429f-b074-c96f51b3826c
-
-
+- [Search in the side bar](docs/search.md)
+- [Per-view find](docs/find.md)
+- [Terminal](docs/terminal.md)
+- [Drag to split](docs/splits.md)
 
 ## Install
 
@@ -29,12 +22,4 @@ ln -s "$PWD/plugin" ~/.config/sublime-text/Packages/stmod
 
 Quit Sublime Text, then run `./run.sh`.
 
-Key bindings:
-
-```json
-{ "keys": ["ctrl+shift+f"], "command": "stmod_search" },
-{ "keys": ["alt+f12"], "command": "stmod_terminal" }
-```
-
-In the terminal, Ctrl+Shift+C and Ctrl+Shift+V copy and paste, Ctrl+PageUp and
-Ctrl+PageDown switch tabs, and Ctrl+click opens a path or link.
+Each feature page has its key bindings.

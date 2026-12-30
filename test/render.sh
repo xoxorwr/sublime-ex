@@ -32,11 +32,12 @@ read -r -t 10 num <&3 || { echo "Xephyr failed"; cat "$out/xephyr.log"; kill $xp
 DISPLAY=:$num GDK_BACKEND=x11 XDG_CONFIG_HOME=$out/config XDG_CACHE_HOME=$out/cache \
   STMOD_TEST=1 LD_PRELOAD=${HOOK:-$root/build/stmod.so} \
   FOLDER="${FOLDER:-}" setsid /opt/sublime_text/sublime_text --multiinstance -w -n "$root/src/main.c" "$root/Makefile" ${FOLDER:+"$FOLDER"} ${FOLDER2:+"$FOLDER2"} >"$out/log" 2>&1 &
+spid=$!
 for _ in $(seq 60); do grep -q renderer= "$out/log" 2>/dev/null && break; sleep .2; done
 sleep 1.5
 if [ -n "${3:-}" ]; then DISPLAY=:$num FOLDER="${FOLDER:-}" bash "$3"; fi  # input script, nested display only
 DISPLAY=:$num import -window root "$out/shot.png"
-pgrep -f "^/opt/sublime_text/sublime_text.*$root/src/main.c" >/dev/null || echo "[stmod] no instance survived"
+kill -0 $spid 2>/dev/null || echo "[stmod] no instance survived"
 # Closing our own X server ends only the instance connected to it.
 kill $xpid; sleep 1
 echo "== $mode"; cat "$out/log"

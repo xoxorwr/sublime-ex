@@ -101,6 +101,7 @@ int tab_install(void);
 // panel.c
 int panel_take(void *win, term *t, int docking); // docking: from a tab, which will be closed. 0: no room
 int panel_has_focus(void *win);
+void panel_blur(void *win);
 int panel_landing(void *win, double x, double y, rect *out); // would a terminal dropped here go to the panel
 int panel_event(void *win, event *e); // -1: not ours, else the result
 int panel_message(char *msg);         // on the socket thread; whether it was ours

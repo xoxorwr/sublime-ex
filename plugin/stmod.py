@@ -6,7 +6,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import ipc, panes, terminals
+from .lib import finder, ipc, panes, terminals
 
 
 def project(window):
@@ -93,6 +93,8 @@ def handle(msg):
     elif kind == "detach":
         ident, side, x, y = rest.split()
         terminals.open_tab(window, int(ident), side, float(x), float(y))
+    elif kind == "find":
+        finder.message(rest)
     elif kind == "title":
         ident, _, name = rest.partition(" ")
         terminals.rename(int(ident), name)
@@ -112,16 +114,26 @@ _colors = None
 _look = None
 
 
+def solid(color, back):
+    """rrggbb of a color that may be see-through."""
+    part = lambda c, i: int(c[i:i + 2], 16)
+    alpha = part(color, 7) / 255 if len(color) == 9 else 1
+    return "".join("%02x" % round(part(color, i) * alpha + part(back, i) * (1 - alpha)) for i in (1, 3, 5))
+
+
 def send_colors(view):
     """Accent and match colors of the color scheme in use."""
     global _colors
     if view is None or view.settings().get("is_widget"):
         return
     style = view.style()
-    accent = style.get("accent") or style.get("caret") or ""
-    match = style.get("find_highlight") or style.get("highlight") or accent
-    msg = "C %s %s" % (accent[1:7], match[1:7])
-    if len(msg) == 15 and msg != _colors and ipc.send(msg):
+    names = (sublime.ui_info().get("color_scheme") or {}).get("palette") or {}
+    back = style.get("background") or "#1e1e1e"
+    accent = style.get("accent") or style.get("caret") or "#4c9aff"
+    colors = [accent, style.get("find_highlight") or style.get("highlight") or accent, names.get("redish") or "#cd3131",
+              names.get("greenish") or "#0dbc79", names.get("yellowish") or "#e5e510", style.get("selection") or accent]
+    msg = "C " + " ".join(solid(c, back) for c in colors)
+    if msg != _colors and ipc.send(msg):
         _colors = msg
 
 
@@ -142,7 +154,8 @@ def send_look():
              ("yellowish", "e5e510"), ("bluish", "2472c8"), ("purplish", "bc3fbc"), ("cyanish", "11a8cd")]
     prefs = sublime.load_settings("Preferences.sublime-settings")
     hexes = [(colors.get(name) or "#" + other)[1:7] for name, other in names]
-    hexes[2] = hexes[1]  # the cursor
+    view = sublime.active_window().active_view() if sublime.active_window() else None
+    hexes[2] = solid((view and view.style().get("caret")) or "#" + hexes[1], "#" + hexes[0])  # the cursor
     msg = "T %s %s %s" % (" ".join(hexes), em_width(prefs), prefs.get("font_face", ""))
     if msg != _look and ipc.send(msg):
         _look = msg
@@ -150,7 +163,7 @@ def send_look():
 
 class StmodColors(sublime_plugin.EventListener):
     def on_activated(self, view):
-        send_colors(view)
+        refresh_colors()  # the system may have switched between light and dark
 
     def on_load(self, view):
         send_colors(view)
@@ -168,6 +181,51 @@ class StmodPanes(sublime_plugin.EventListener):
         if ident:
             ipc.send("E %d" % ident)
         panes.closed(view)
+        finder.closed(view)
+
+
+class StmodFindEvents(sublime_plugin.EventListener):
+    def on_modified(self, view):
+        finder.modified(view)
+
+    def on_selection_modified(self, view):
+        finder.moved(view)
+
+    def on_query_context(self, view, key, operator, operand, match_all):
+        if key == "stmod_find_open":
+            return finder.is_open(view) == (operand if operator == sublime.OP_EQUAL else not operand)
+
+
+class StmodFindApplyCommand(sublime_plugin.TextCommand):
+    """Selects or replaces matches; replacing all is one undo step."""
+
+    def run(self, edit):
+        finder.apply(self.view, edit)
+
+
+def one_line(view):
+    """The selected text, if it can be looked for."""
+    text = view.substr(view.sel()[0]) if view.sel() else ""
+    return text if "\n" not in text and len(text.encode("utf-8", "replace")) < 256 else ""
+
+
+class StmodFindCommand(sublime_plugin.WindowCommand):
+    """Find in the view, or with replace, replace. action: next, previous or close."""
+
+    def run(self, replace=False, action=""):
+        view = self.window.active_view()
+        if action in ("next", "previous"):
+            finder.step(view, action == "previous")
+        elif action == "close":
+            finder.show(view, "c")
+        else:
+            send_look()
+            self.window.focus_view(view)
+            finder.show(view, "r" if replace else "f", one_line(view))
+
+    def is_enabled(self, **args):
+        view = self.window.active_view()
+        return view is not None and terminals.number(view) is None
 
 
 class StmodSearchCommand(sublime_plugin.WindowCommand):

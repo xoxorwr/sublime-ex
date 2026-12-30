@@ -1,8 +1,8 @@
 CFLAGS ?= -O2 -g
-# core: data and text. ui, search, term: the interface. host: Sublime's binary. os: the system.
-DIRS := core ui search term host os
+# core: data and text. ui, search, widget, term: the interface. host: Sublime's binary. os: the system.
+DIRS := core ui search widget term host os
 OS := src/os/posix.c src/os/linux.c
-PORTABLE := src/main.c $(wildcard $(foreach d,core ui search term,src/$(d)/*.c))
+PORTABLE := src/main.c $(wildcard $(foreach d,core ui search widget term,src/$(d)/*.c))
 SRC := $(PORTABLE) $(wildcard src/host/*.c) $(OS)
 OBJ := $(SRC:src/%.c=build/%.o)
 GHOSTTY := build/ghostty/lib/libghostty-vt.a

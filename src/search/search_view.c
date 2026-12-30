@@ -1,9 +1,14 @@
 // Layout of the search panel, and what clicks do.
-#include "history.h"
 #include "os.h"
 #include "search_view.h"
 #include "undo.h"
 #include <math.h>
+
+ui_state search_ui = { .hot = -1, .mx = -1, .my = -1, .repaint = sidebar_repaint_all };
+
+static void draw_field(void *ctx, sidebar *s, int i, rect r, double reserve, const char *hint) {
+    field_draw(ctx, &s->k, &find.f[i], r, reserve, hint, find.focus == i, A_FIELD + i);
+}
 
 static void actions(void *ctx, sidebar *s, double right, double y) {
     int none = find.r.nhits ? 0 : UI_DISABLED, idle = find.f[F_QUERY].len ? 0 : UI_DISABLED;
@@ -15,7 +20,7 @@ static void actions(void *ctx, sidebar *s, double right, double y) {
     };
     for (int i = 0; i < 4; i++) {
         double x = right - (4 - i) * 24;
-        ui_button(ctx, s, (rect){ x, y, x + 22, y + 22 }, all[i].icon, all[i].id, all[i].tip, all[i].flags);
+        ui_button(ctx, &s->k, (rect){ x, y, x + 22, y + 22 }, all[i].icon, all[i].id, all[i].tip, all[i].flags);
     }
 }
 
@@ -46,7 +51,7 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     double right = width - PAD, y = STRIP_H + 8;
     pthread_mutex_lock(&find.lock);
     if (find.dirty) rows_build();
-    ui_begin();
+    ui_begin(&search_ui);
     if (s->tab_w[0] + s->tab_w[1] + 4 * 24 + PAD < width) actions(ctx, s, right + 4, 6); // next to the tabs
     else { actions(ctx, s, right + 4, y - 4); y += 24; }
 
@@ -58,27 +63,22 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     // In a narrow side bar the options go below the inputs, to leave room for the text.
     int narrow = width < 240;
     double ox = narrow ? INDENT : right - 3 * 24, oy = narrow ? y + (find.replacing ? 2 : 1) * (BOX_H + 4) : y + 3;
-    field_draw(ctx, s, F_QUERY, (rect){ INDENT, y, right, y + BOX_H }, narrow ? 0 : 3 * 24, "Search");
-    if (find.replacing) field_draw(ctx, s, F_REPLACE, (rect){ INDENT, y + BOX_H + 4, right - 26, y + 2 * BOX_H + 4 }, narrow ? 0 : 24, "Replace");
+    draw_field(ctx, s, F_QUERY, (rect){ INDENT, y, right, y + BOX_H }, narrow ? 0 : 3 * 24, "Search");
+    if (find.replacing) draw_field(ctx, s, F_REPLACE, (rect){ INDENT, y + BOX_H + 4, right - 26, y + 2 * BOX_H + 4 }, narrow ? 0 : 24, "Replace");
     for (int i = 0; i < (find.replacing ? 4 : 3); i++) {
         rect r = { .l = ox + i * (narrow ? 22 : 24), .t = oy };
         if (i == 3 && !narrow) { r.l = right - 26 - 24; r.t += BOX_H + 4; } // inside the replace box
         r.r = r.l + 21;
         r.b = r.t + BOX_H - 6;
-        ui_toggle(ctx, s, r, opts[i].label, A_OPT + opts[i].opt, opts[i].tip, find.opts[opts[i].opt]);
-        if (i == 1) { // the mark that tells "whole word" from plain letters
-            uint32_t c = find.opts[O_WORD] || ui_hot(r) ? s->c.fg : s->c.dim;
-            fill(ctx, (rect){ r.l + 3, r.b - 3, r.r - 3, r.b - 2 }, c);
-            fill(ctx, (rect){ r.l + 3, r.b - 5, r.l + 4, r.b - 3 }, c);
-            fill(ctx, (rect){ r.r - 4, r.b - 5, r.r - 3, r.b - 3 }, c);
-        }
+        ui_toggle(ctx, &s->k, r, opts[i].label, A_OPT + opts[i].opt, opts[i].tip, find.opts[opts[i].opt]);
+        if (i == 1) ui_word_mark(ctx, &s->k, r, find.opts[O_WORD]);
     }
     y += BOX_H + 4;
     if (find.replacing) {
-        ui_button(ctx, s, (rect){ right - 22, y + 2, right, y + BOX_H - 2 }, ICON_REPLACE_ALL, A_REPLACE_ALL, "Replace All", find.r.nhits ? 0 : UI_DISABLED);
+        ui_button(ctx, &s->k, (rect){ right - 22, y + 2, right, y + BOX_H - 2 }, ICON_REPLACE_ALL, A_REPLACE_ALL, "Replace All", find.r.nhits ? 0 : UI_DISABLED);
         y += BOX_H + 4;
     }
-    ui_button(ctx, s, (rect){ right - 22, y, right, y + 16 }, ICON_MORE, A_DETAILS, "Toggle Search Details", 0);
+    ui_button(ctx, &s->k, (rect){ right - 22, y, right, y + 16 }, ICON_MORE, A_DETAILS, "Toggle Search Details", 0);
     if (narrow) y += find.details ? 24 : 4;
     if (find.details) {
         static const struct { const char *name, *hint; int icon, opt; const char *tip; } filters[] = {
@@ -88,8 +88,8 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
         for (int i = 0; i < 2; i++) {
             text(ctx, s->font, filters[i].name, INDENT, y, s->c.dim);
             y += 19;
-            field_draw(ctx, s, F_INCLUDE + i, (rect){ INDENT, y, right, y + BOX_H }, 24, filters[i].hint);
-            ui_button(ctx, s, (rect){ right - 24, y + 3, right - 3, y + BOX_H - 3 }, filters[i].icon, A_OPT + filters[i].opt,
+            draw_field(ctx, s, F_INCLUDE + i, (rect){ INDENT, y, right, y + BOX_H }, 24, filters[i].hint);
+            ui_button(ctx, &s->k, (rect){ right - 24, y + 3, right - 3, y + BOX_H - 3 }, filters[i].icon, A_OPT + filters[i].opt,
                       filters[i].tip, find.opts[filters[i].opt] ? UI_ON : 0);
             y += BOX_H + 6;
         }
@@ -97,11 +97,11 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     } else y += 20;
     if (*find.status) line_with_link(ctx, s, &y, right, find.status, find.r.nhits ? "Open in editor" : NULL, A_EDITOR, "Open Results in Editor");
     if (*find.undo) {
-        ui_button(ctx, s, (rect){ right - 18, y - 1, right, y + 17 }, ICON_CLOSE, A_UNDO_FORGET, "Keep Changes", 0);
+        ui_button(ctx, &s->k, (rect){ right - 18, y - 1, right, y + 17 }, ICON_CLOSE, A_UNDO_FORGET, "Keep Changes", 0);
         line_with_link(ctx, s, &y, right - 20, find.undo, "Undo", A_UNDO, "Restore the Files");
     }
     rows_draw(ctx, s, y, width, height);
-    ui_tooltip(ctx, s, width, height);
+    ui_tooltip(ctx, &s->k, width, height);
     pthread_mutex_unlock(&find.lock);
 }
 
@@ -128,16 +128,19 @@ static void act(int id) {
 void search_click(double x, double y, uint32_t mods) {
     static double last;
     static int last_row = -1;
-    int id = ui_at(x, y), row = id >= A_ROW ? id - A_ROW : -1;
+    int id = ui_at(&search_ui, x, y), row = id >= A_ROW ? id - A_ROW : -1;
     int twice = row >= 0 && row == last_row && now() - last < 0.4;
     last = now();
     last_row = twice ? -1 : row;
-    ui_press();
-    if (id != find.focus) history_keep();
+    ui_press(&search_ui);
+    if (id != find.focus) find_keep();
     if (row >= 0) {
         find.focus = F_LIST;
         rows_activate(row, twice);
-    } else if (id >= 0 && id < NFIELDS) field_press(id, x, mods & M_SHIFT);
+    } else if (id >= 0 && id < NFIELDS) {
+        field_press(&find.f[id], x, mods & M_SHIFT && find.focus == id);
+        find.focus = id;
+    }
     else {
         if (find.focus < 0) find.focus = F_QUERY;
         act(id);

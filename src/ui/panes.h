@@ -9,5 +9,6 @@ extern int npanes;
 
 int pane_alive(const pane *p); // a closed pane stays listed until another is drawn there; check before using ctl
 void panes_forget(void *win);
+char *sheet_box(void *sheet, pane **where); // where it is shown; NULL if its tab is not in front
 pane *pane_at(void *win, double x, double y);
 int panes_install(void);

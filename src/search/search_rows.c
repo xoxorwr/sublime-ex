@@ -19,12 +19,12 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
     if (over) {
         rect b = { right - 20, y + 1, right, y + ROW_H - 1 };
         action_row = i;
-        ui_button(ctx, s, b, ICON_CLOSE, A_ROW_DISMISS, "Dismiss (Delete)", 0);
+        ui_button(ctx, &s->k, b, ICON_CLOSE, A_ROW_DISMISS, "Dismiss (Delete)", 0);
         right -= 22;
         if (find.replacing) {
             b.l -= 22;
             b.r -= 22;
-            ui_button(ctx, s, b, n->kind == N_HIT ? ICON_REPLACE : ICON_REPLACE_ALL, A_ROW_REPLACE, n->kind == N_HIT ? "Replace" : "Replace All", 0);
+            ui_button(ctx, &s->k, b, n->kind == N_HIT ? ICON_REPLACE : ICON_REPLACE_ALL, A_ROW_REPLACE, n->kind == N_HIT ? "Replace" : "Replace All", 0);
             right -= 22;
         }
     } else if (n->kind != N_HIT) {
@@ -87,6 +87,6 @@ void rows_draw(void *ctx, sidebar *s, double y, double width, double height) {
     for (int i = first; i < find.nrows && i < first + fit; i++) draw_row(ctx, s, i, y + (i - first) * ROW_H, width);
     if (find.nrows > fit && fit > 0) {
         double len = fmax(find.view_h * fit / find.nrows, 12), at = y + (find.view_h - len) * first / (find.nrows - fit);
-        fill(ctx, (rect){ width - 5, at, width - 2, at + len }, s->c.border);
+        fill(ctx, (rect){ width - 5, at, width - 2, at + len }, s->c.thumb);
     }
 }

@@ -50,7 +50,7 @@ To a new system, also:
 | Fill rect | context slot 2: rect (4 doubles), 48-byte paint, both by value |
 | Paint | color at +0 (4 bytes), texture id? at +4, rest zero for solid |
 | Control | bounds +0xc0 (l,t,r,b doubles), window? +0x28 |
-| Control slots | 29 draw, 43 layout, 35 size limits? |
+| Control slots | 29 draw, 30 draw again after the children (scroll shadows), 43 layout, 35 size limits? |
 | `pane_container_control` 0x92de58 | tab strip +0x130, sheets +0x140 |
 | Transform | context: x, y, scale x, scale y doubles; skia +0x20, GL +0x40 |
 | Repaint | window_impl +0x18 -> +0x28 = GtkWidget, `gtk_widget_queue_draw` |
@@ -118,6 +118,8 @@ has that in Sublime's process), driving the panel with commands (closes other pa
   vtable first. Splitting changes the side bar rows (Open Files becomes Group 1/2),
   and reading a font from a non-label crashed. Regression test: `test/groups.sh`
   with `OPEN_FILES=1 FOLDER=...`.
+- All our parts take font and colors from `ui_skin`: the side bar's. Scroll bars take the
+  color Sublime last filled one with (`theme_thumb`); terminals and drags the scheme's.
 - Never hardcode UI colors: `src/ui/palette.c` derives them from the side bar's native
   fill and label colors plus the scheme's accent, and enforces contrast. Check with
   `MY_THEME=1` (copies the user's theme) and a light theme; `test/select.sh`.
@@ -158,6 +160,20 @@ linked in statically. A thread reads the shell; drawing and keys are on the main
 - Resizes reach the shell at most every 50 ms: bash prints its whole prompt again when a
   second one interrupts its redraw.
 Tests: `test/term*.sh`; bind `` alt+` `` to `stmod_terminal` in OUTDIR's user keymap first.
+
+## Find box (done)
+`src/widget/` draws the box and takes its keys; `plugin/lib/finder.py` finds, selects and
+replaces. Each change sends `find ID what options width height`, query, replacement; the
+answer is `S ID total at drop within`. `V ID f|r|c` opens (over the focused view) or closes it.
+- It is drawn in slot 30 of the sheet's box. Slot 29 comes before the text, so it is covered.
+- It has the side bar's font and colors (`ui_skin`), not those of the color scheme.
+- The view keeps Sublime's focus; the box takes keys before it (`gets_keys`).
+- Change the selection only in a text command, or Sublime leaves old carets on the screen.
+- `find_all` with LITERAL and WHOLEWORD finds nothing in 4215: `pattern` makes a regex.
+- `view.replace` thousands of times is quadratic: `joined` makes at most about 1000 edits.
+- After an edit the matches are `stale` until the next search; do not use their positions.
+- A match under the box: scroll it out, or at the top of the file move the box (`drop`).
+Tests: `test/find*.sh`; bind ctrl+f and ctrl+h as in `find.md` in OUTDIR's user keymap.
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

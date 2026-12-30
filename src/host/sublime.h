@@ -42,12 +42,16 @@ int host_hook_windows(window_hooks h); // these return 0 if done
 int host_hook_panes(ctl_draw_fn *draw, ctl_draw_fn **orig);
 int host_hook_boxes(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout, ctl_layout_fn **orig_layout); // the side bar is one
 int host_hook_editor(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layout, ctl_layout_fn **orig_layout); // what fills a window
-int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text, void (*gone)(void *sheet));
+int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text);
+int host_hook_thumbs(ctl_draw_fn *draw, ctl_draw_fn **orig); // of scroll bars
+int host_hook_sheet_draw(ctl_draw_fn *draw, ctl_draw_fn **orig); // over the text of a sheet; draw is for its box
+int host_on_sheet_gone(void (*fn)(void *sheet)); // up to two; it is being freed
 extern void *cur_win; // window being drawn
 
 // Drawing. Colors are RGBA with red in the low byte.
 typedef struct { float w, h; } run; // glyph run made by Sublime's shaper; more follows
 void fill(void *ctx, rect r, uint32_t rgba);
+uint32_t theme_fill(void *box); // what the theme fills a side bar with; 0 if nothing
 extern uint32_t last_fill; // color of the latest rectangle drawn, ours or Sublime's
 uint32_t with_alpha(uint32_t c, double a);
 enum { FONT_BOLD = 1, FONT_ITALIC = 2 };
@@ -56,7 +60,7 @@ run *shape(void *font, const char *str);
 void text(void *ctx, void *font, const char *str, double x, double y, uint32_t rgba);
 int ctx_transform(void *ctx, double out[4]); // x, y, scale x, scale y
 const char *ctx_name(void *ctx);
-enum { CURSOR_OWN, CURSOR_ROW_RESIZE, CURSOR_COL_RESIZE };
+enum { CURSOR_OWN, CURSOR_ROW_RESIZE, CURSOR_COL_RESIZE, CURSOR_ARROW, CURSOR_TEXT };
 void host_cursor(void *win, int cursor); // OWN: the one Sublime had set
 void repaint(void *win);
 void repaint_area(void *win, rect r); // in the window
@@ -70,6 +74,7 @@ char *sibling(void *ctl); // the next one
 int is_control(void *c);
 void set_bounds(void *ctl, rect r);
 void mark_layout(void *ctl);
+char *window_editor(void *ctl);    // the control that fills the window this one is in
 char *editor_panes(void *editor); // the control that holds all panes
 void *host_focus(void *win);      // the control that gets the keys
 char *pane_tabs(void *pane);

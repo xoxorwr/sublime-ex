@@ -42,7 +42,7 @@ void view_draw(term *t, void *ctx, rect r, int focused) {
     rect b;
     fill(ctx, r, look.bg);
     term_draw(t, ctx, (rect){ r.l + PAD, r.t + TOP, r.r, r.b }, focused);
-    if (thumb(t, r, &b)) fill(ctx, b, t->held == ON_SCROLL || t->hot == ON_SCROLL ? c.dim : c.border);
+    if (thumb(t, r, &b)) fill(ctx, b, t->held == ON_SCROLL || t->hot == ON_SCROLL ? mix(c.thumb, c.fg, 0.3) : c.thumb);
 }
 
 int view_mouse(term *t, event *e, rect r, double x, double y) {
