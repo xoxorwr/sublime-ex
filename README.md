@@ -2,6 +2,10 @@
 
 A UI mod for Sublime Text.
 
+
+https://github.com/user-attachments/assets/4bf14e53-e215-4182-9e9f-4927fbdbf95f
+
+
 ## Features
 
 - Search and replace in the side bar, with results as a tree or a list
