@@ -54,7 +54,7 @@ static int list_key(uint32_t key, uint32_t mods) {
         else rows_select(1);
         return 1;
     case K_ENTER: rows_activate(find.sel, 1); return 1;
-    case ' ': rows_activate(find.sel, 0); return 1;
+    case ' ': case K_SPACE: rows_activate(find.sel, 0); return 1;
     case K_DELETE: rows_dismiss(find.sel); return 1;
     case K_TAB: case 9: search_focus(); return 1;
     case K_ESCAPE: find.focus = -1; return 1;
