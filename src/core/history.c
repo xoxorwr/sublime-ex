@@ -1,6 +1,5 @@
 #include "history.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 void history_keep(history *h, const char *now) {
@@ -10,10 +9,9 @@ void history_keep(history *h, const char *now) {
     if (k == h->n && h->n < MAX_KEPT) h->n++;
     else { // move it to the end, or make room
         if (k == h->n) k = 0;
-        free(h->s[k]);
         memmove(h->s + k, h->s + k + 1, (h->n - k - 1) * sizeof *h->s);
     }
-    h->s[h->n - 1] = strdup(now);
+    snprintf(h->s[h->n - 1], MAX_TEXT, "%s", now);
     h->browsing = 0;
 }
 

@@ -47,19 +47,17 @@ static void center(void *win, const pane *p, double c[2]) {
 
 static int send_drop(void *win, const pane *src, const pane *dst, int zone) {
     double s[2], d[2];
-    char msg[160];
     center(win, src, s);
     center(win, dst, d);
-    return ipc_send(msg, snprintf(msg, sizeof msg, "drop %s %.4f %.4f %.4f %.4f", sides[zone], s[0], s[1], d[0], d[1]));
+    return ipc_send("drop %s %.4f %.4f %.4f %.4f", sides[zone], s[0], s[1], d[0], d[1]);
 }
 
 static void send_grab(void *win) {
     pane *src = pane_at(win, drag.x0, drag.y0);
     double s[2];
-    char msg[80];
     if (!src) return;
     center(win, src, s);
-    ipc_send(msg, snprintf(msg, sizeof msg, "grab %.4f %.4f", s[0], s[1]));
+    ipc_send("grab %.4f %.4f", s[0], s[1]);
 }
 
 // Is there a tab at x, y (relative to ctl's parent)? Its close button does not
@@ -121,7 +119,7 @@ int drag_event(void *win, event *e) {
         if (!src || !dst) {
             end_drag();
             int res = event_pass(win, e);
-            if (moved) ipc_send("released", 8); // Sublime handled the drop itself
+            if (moved) ipc_send("released"); // Sublime handled the drop itself
             return res;
         }
         pane s = *src, d = *dst;

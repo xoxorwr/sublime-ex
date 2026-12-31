@@ -23,6 +23,12 @@ split with a drop preview.
 | `src/main.c` | connects them |
 | `plugin/` | Sublime API calls only; keep all other logic in C |
 
+Memory: things that go away together share an arena (`core/arena.h`): a result set, the rows, a search,
+a replace, an undo step. An object can be in its own arena; `arena_free` allows that. Text needed only
+while drawing goes in `scratch`. malloc is for what lives on its own: terminals, panel groups, icons, posted messages.
+Lists of windows (`bars`, `panels`) take a place when first drawn, as only then is the window known that frees it.
+`make check` runs with AddressSanitizer, which also catches use of emptied arenas.
+
 Outside `host/` and `os/`: no addresses, no system headers, paths with `/`.
 `make port-check` compiles the rest for Windows (mingw-w64) and macOS (zig).
 

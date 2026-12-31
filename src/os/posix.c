@@ -8,6 +8,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
@@ -25,24 +26,24 @@
 extern char **environ;
 #endif
 
-static char *read_all(int fd, size_t *len) {
-    size_t cap = 65536;
-    char *s = malloc(cap);
+static char *read_all(arena *a, int fd, size_t *len) {
+    size_t cap = 4096;
+    char *s = arena_get(a, cap);
     *len = 0;
     for (ssize_t n; (n = read(fd, s + *len, cap - *len - 1));) {
         if (n < 0 && errno == EINTR) continue;
-        if (n < 0) { free(s); return NULL; }
+        if (n < 0) return NULL;
         *len += n;
-        if (cap - *len < 4096) s = realloc(s, cap *= 2);
+        if (cap - *len < cap / 4) { s = arena_grow(a, s, cap, cap * 2); cap *= 2; }
     }
     s[*len] = 0;
     return s;
 }
 
-char *file_read(const char *path, size_t *len) {
+char *file_read(arena *a, const char *path, size_t *len) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return NULL;
-    char *s = read_all(fd, len);
+    char *s = read_all(a, fd, len);
     close(fd);
     return s;
 }
@@ -81,6 +82,22 @@ void start_thread(void *(*fn)(void *), void *arg) {
     else pthread_detach(t);
 }
 
+typedef struct { int (*fn)(void *); char msg[]; } posted;
+static int deliver(void *arg) {
+    posted *p = arg;
+    p->fn(p->msg);
+    free(p);
+    return 0;
+}
+void post(int (*fn)(void *msg), const char *msg) {
+    size_t n = strlen(msg) + 1;
+    posted *p = malloc(sizeof *p + n);
+    if (!p) return;
+    p->fn = fn;
+    memcpy(p->msg, msg, n);
+    on_main_thread(deliver, p);
+}
+
 double now(void) {
     struct timespec t;
     clock_gettime(CLOCK_MONOTONIC, &t);
@@ -88,12 +105,12 @@ double now(void) {
 }
 
 // Our environment without what loads the mod, plus `extra` (ends with NULL).
-static char **child_env(char *const *extra) {
+static char **child_env(arena *a, char *const *extra) {
     static const char *const drop[] = { "LD_PRELOAD=", "DYLD_INSERT_LIBRARIES=", "STMOD_", NULL };
     int n = 0, k = 0;
     while (environ[n]) n++;
     while (extra[k]) k++;
-    char **env = malloc((n + k + 1) * sizeof *env), **e = env;
+    char **env = arena_get(a, (n + k + 1) * sizeof *env), **e = env;
     for (int i = 0; i < n; i++) {
         int keep = 1;
         for (int j = 0; drop[j]; j++) keep &= strncmp(environ[i], drop[j], strlen(drop[j])) != 0;
@@ -106,16 +123,16 @@ static char **child_env(char *const *extra) {
 
 struct process { pid_t pid; int out; };
 
-process *process_start(char *const *argv, const char *dir) {
+process *process_start(arena *a, char *const *argv, const char *dir) {
     int fd[2];
     pid_t pid = -1;
-    char **env = child_env((char *[]){ NULL });
+    char **env = child_env(a, (char *[]){ NULL });
 #ifdef __APPLE__
-    if (pipe(fd)) { free(env); return NULL; }
+    if (pipe(fd)) return NULL;
     fcntl(fd[0], F_SETFD, FD_CLOEXEC);
     fcntl(fd[1], F_SETFD, FD_CLOEXEC);
 #else
-    if (pipe2(fd, O_CLOEXEC)) { free(env); return NULL; }
+    if (pipe2(fd, O_CLOEXEC)) return NULL;
 #endif
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
@@ -125,21 +142,19 @@ process *process_start(char *const *argv, const char *dir) {
     posix_spawn_file_actions_addchdir_np(&fa, dir);
     int failed = posix_spawnp(&pid, argv[0], &fa, NULL, argv, env);
     posix_spawn_file_actions_destroy(&fa);
-    free(env);
     close(fd[1]);
     if (failed) { close(fd[0]); return NULL; }
-    process *p = malloc(sizeof *p);
+    process *p = arena_get(a, sizeof *p);
     *p = (process){ pid, fd[0] };
     return p;
 }
 
-char *process_read(process *p, size_t *len) { return read_all(p->out, len); }
+char *process_read(arena *a, process *p, size_t *len) { return read_all(a, p->out, len); }
 void process_kill(process *p) { kill(p->pid, SIGKILL); }
 
-void process_free(process *p) {
+void process_wait(process *p) {
     close(p->out);
     waitpid(p->pid, NULL, 0);
-    free(p);
 }
 
 struct pty {
@@ -226,7 +241,8 @@ pty *pty_start(const char *dir, int cols, int rows, void (*output)(void *, const
     set_flags(p->wake[1]);
     pty_resize(p, cols, rows, 0, 0);
     char *extra[] = { "TERM=xterm-256color", "COLORTERM=truecolor", "TERM_PROGRAM=sublime-ex", NULL };
-    char **env = child_env(extra), *argv[] = { (char *)shell, NULL };
+    arena mem = { 0 };
+    char **env = child_env(&mem, extra), *argv[] = { (char *)shell, NULL };
     p->pid = fork();
     if (!p->pid) { // only async-signal-safe calls from here
         sigset_t none;
@@ -243,7 +259,7 @@ pty *pty_start(const char *dir, int cols, int rows, void (*output)(void *, const
         execve(shell, argv, env);
         _exit(127);
     }
-    free(env);
+    arena_free(&mem);
     pthread_t t;
     if (p->pid < 0 || pthread_create(&t, NULL, pty_run, p)) {
         if (p->pid > 0) reap(p->pid);
@@ -325,7 +341,13 @@ static int open_socket(const char *var, struct sockaddr_un *sa) {
 #endif
 }
 
-int ipc_send(const char *msg, int len) {
+int ipc_send(const char *format, ...) {
+    char msg[9000];
+    va_list args;
+    va_start(args, format);
+    int len = vsnprintf(msg, sizeof msg, format, args);
+    va_end(args);
+    if (len < 0 || len >= (int)sizeof msg) return 0;
     struct sockaddr_un sa;
     int fd = open_socket("STMOD_SOCKET", &sa);
     if (fd < 0) return 0;
@@ -338,7 +360,7 @@ static void (*handle)(char *msg);
 
 static void *receive(void *arg) {
     int fd = (int)(intptr_t)arg;
-    static char buf[65536];
+    static char buf[1 << 18]; // more than a message can be
     for (ssize_t n; (n = recv(fd, buf, sizeof buf - 1, 0)) >= 0;) {
         buf[n] = 0;
         handle(buf);

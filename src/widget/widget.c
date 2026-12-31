@@ -27,9 +27,8 @@ static void redraw(widget *w) {
 static void redraw_all(void) { for (int i = 0; i < MAX_WIDGETS; i++) if (widgets[i].open) redraw(&widgets[i]); }
 
 static void ask(widget *w, const char *what) {
-    char msg[700];
-    ipc_send(msg, snprintf(msg, sizeof msg, "find %d %s %d %d %d\n%s\n%s", w->id, what, w->options,
-                           (int)(w->r.r - w->r.l) + 12, (int)(w->r.b - w->r.t + 4), w->f[W_QUERY].s, w->f[W_REPLACE].s));
+    ipc_send("find %d %s %d %d %d\n%s\n%s", w->id, what, w->options,
+             (int)(w->r.r - w->r.l) + 12, (int)(w->r.b - w->r.t + 4), w->f[W_QUERY].s, w->f[W_REPLACE].s);
 }
 
 static void edited(field *f) {
@@ -162,7 +161,7 @@ int widget_event(void *win, event *e) {
         if (!box) continue;
         rect o = place(box);
         double x = m.x - o.l, y = m.y - o.t;
-        int in = x >= w->r.l && x < w->r.r && y >= w->r.t && y < w->r.b && !outside && !drag_busy() && !covered(box, m.x, m.y);
+        int in = inside(w->r, x, y) && !outside && !drag_busy() && !covered(box, m.x, m.y);
         if (held == w && type == EV_MOTION) { if (field_drag(x)) redraw(w); return 1; }
         if (type == EV_MOTION && ui_move(&w->ui, in ? x : -1, in ? y : -1)) redraw(w);
         if (type == EV_BUTTON && m.pressed) {
@@ -209,6 +208,7 @@ static int do_open(void *unused) {
     if (!sheet) { if (tries-- > 0) after(30, do_open); return 0; } // an overlay is still closing
     widget *w = widget_of(sheet);
     for (int i = 0; !w && i < MAX_WIDGETS; i++) if (!widgets[i].sheet) w = &widgets[i];
+    for (int i = 0; !w && i < MAX_WIDGETS; i++) if (!widgets[i].open) *(w = &widgets[i]) = (widget){ 0 }; // all taken: one that is closed
     if (!w) return 0;
     if (!w->sheet) *w = (widget){ .sheet = sheet, .focus = -1, .ui = { .hot = -1, .mx = -1, .my = -1, .repaint = redraw_all } };
     w->win = active_win;
@@ -247,7 +247,6 @@ static int on_message(void *msg) {
         w->options = (w->options & ~W_WITHIN) | (within ? W_WITHIN : 0);
         if (w->open) redraw(w);
     }
-    free(msg);
     return 0;
 }
 
@@ -255,7 +254,7 @@ static int on_message(void *msg) {
 // replace. "V id c": close it. "S id total at drop within": what was found.
 int widget_message(char *m) {
     if (*m != 'V' && *m != 'S') return 0;
-    on_main_thread(on_message, strdup(m));
+    post(on_message, m);
     return 1;
 }
 

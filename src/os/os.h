@@ -1,12 +1,13 @@
 // Everything we need from the operating system. posix.c and linux.c implement it.
 // Paths use / everywhere; a system that does not has to convert them here.
 #pragma once
+#include "arena.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 
 // Files
-char *file_read(const char *path, size_t *len); // malloc'd, with a zero byte added; NULL on error
+char *file_read(arena *a, const char *path, size_t *len); // with a zero byte added; NULL on error
 int file_write(const char *path, const char *s, size_t len); // in place, keeps permissions and links
 int path_exists(const char *path);
 int path_is_file(const char *path);
@@ -18,10 +19,10 @@ double now(void); // seconds since some moment
 
 // Other programs. Output only; errors go nowhere.
 typedef struct process process;
-process *process_start(char *const *argv, const char *dir); // NULL if not installed
-char *process_read(process *p, size_t *len);     // until it closes its output
+process *process_start(arena *a, char *const *argv, const char *dir); // NULL if not installed
+char *process_read(arena *a, process *p, size_t *len); // until it closes its output
 void process_kill(process *p);
-void process_free(process *p);                   // waits for it to end
+void process_wait(process *p);                   // for its end; do not use p after this
 
 // A shell in a pseudo-terminal, with its own thread. `output` runs on that thread and may
 // block; its last call has len 0, when the shell has ended.
@@ -36,7 +37,7 @@ void pty_close(pty *p);                            // ends the shell; do not use
 // Messages to and from the Python plugin
 void ipc_init(void);                             // choose addresses; plugin_host inherits them
 void ipc_listen(void (*handler)(char *msg));     // on a thread; call once windows exist
-int ipc_send(const char *msg, int len);
+int ipc_send(const char *format, ...) __attribute__((format(printf, 1, 2))); // whether it arrived
 
 // The program we are in
 int os_is_program(const char *name);
@@ -47,6 +48,7 @@ int os_patch(void **slot, void *fn);             // write to read-only data; 0 i
 
 // User interface
 void on_main_thread(int (*fn)(void *), void *arg); // fn returns 0
+void post(int (*fn)(void *msg), const char *msg);  // same, with a copy of msg, freed after it
 void after(int ms, int (*fn)(void *));             // same, later
 void os_redraw(void *native_window);
 void os_cursor(void *native_window, const char *name); // a CSS cursor name; NULL: back to what it was

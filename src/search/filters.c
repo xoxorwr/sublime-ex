@@ -1,29 +1,18 @@
 // Sublime's * also matches slashes, and a pattern fits at any depth unless it starts with /.
 #include "filters.h"
-#include "str.h"
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 void filters_copy(filters *f, const char *pattern) {
-    f->list = realloc(f->list, (f->n + 1) * sizeof *f->list);
-    f->list[f->n++] = strdup(pattern);
-}
-
-void filters_free(filters *f) {
-    for (int i = 0; i < f->n; i++) free(f->list[i]);
-    free(f->list);
-    *f = (filters){ 0 };
+    char *copy = arena_copy(f->mem, pattern, strlen(pattern));
+    arena_add(f->mem, f->list, f->n) = copy;
 }
 
 static void push(filters *f, const char *folder, const char *p, int contents) {
-    int n = strlen(folder), len = n + strlen(p) + 4;
-    char *s = malloc(len);
+    int n = strlen(folder);
     while (n && folder[n - 1] == '/') n--;
-    snprintf(s, len, "%.*s%s%s", n, folder, *folder ? "/" : "", p);
-    filters_copy(f, s);
-    if (contents) { strcat(s, "/*"); filters_copy(f, s); }
-    free(s);
+    char *s = arena_text(f->mem, "%.*s%s%s", n, folder, *folder ? "/" : "", p);
+    arena_add(f->mem, f->list, f->n) = s;
+    if (contents) { s = arena_text(f->mem, "%s/*", s); arena_add(f->mem, f->list, f->n) = s; }
 }
 
 static void replace(char *p, const char *what, const char *with) { // with is not longer
@@ -41,11 +30,10 @@ static void one(filters *f, char *p, char **folders, int nfolders, int contents)
     if (!*p || !strcmp(p, "**")) return;
     int deep = strstr(p, "/**/") != NULL; // any number of folders, or none
     for (int i = 0; i <= deep; i++) {
-        char *q = strdup(p);
+        char *q = arena_copy(f->mem, p, strlen(p));
         replace(q, "/**/", i ? "/*/" : "/");
         if (!here) push(f, "", q, contents);
         else for (int j = 0; j < nfolders; j++) push(f, folders[j], q, contents);
-        free(q);
     }
 }
 
@@ -53,18 +41,14 @@ static void braces(filters *f, const char *p, int n, char **folders, int nfolder
     const char *close = memchr(p, '}', n), *open = close;
     while (open && open > p && *open != '{') open--;
     if (!open || *open != '{') {
-        char *s = copy_part(p, n);
-        one(f, s, folders, nfolders, contents);
-        free(s);
+        one(f, arena_copy(f->mem, p, n), folders, nfolders, contents);
         return;
     }
     for (const char *a = open + 1, *b; a <= close; a = b + 1) {
         for (b = a; b < close && *b != ',';) b++;
         while (*a == ' ') a++;
-        char *s = malloc(n + 1);
-        int len = snprintf(s, n + 1, "%.*s%.*s%.*s", (int)(open - p), p, b > a ? (int)(b - a) : 0, a, (int)(p + n - close - 1), close + 1);
-        braces(f, s, len, folders, nfolders, contents);
-        free(s);
+        char *s = arena_text(f->mem, "%.*s%.*s%.*s", (int)(open - p), p, b > a ? (int)(b - a) : 0, a, (int)(p + n - close - 1), close + 1);
+        braces(f, s, strlen(s), folders, nfolders, contents);
     }
 }
 

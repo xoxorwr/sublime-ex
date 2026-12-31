@@ -51,8 +51,8 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
         }
     }
     if (!n->fit || n->fit_w != right - x) {
-        free(n->fit);
-        n->fit = ui_shorten(s->font, n->label, right - x);
+        if (!n->fit) n->fit = arena_get(&find.mem, strlen(n->label) + 4);
+        ui_fit(s->font, n->label, right - x, n->fit);
         n->fit_w = right - x;
     }
     if (n->kind == N_HIT) { // match, then what replaces it
@@ -72,9 +72,7 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
     text(ctx, s->font, n->fit, x, ty, name);
     if (!n->note) return;
     x += ui_width(s->font, n->fit) + 8;
-    char *note = ui_shorten(s->font, n->note, right - x);
-    text(ctx, s->font, note, x, ty, s->c.dim);
-    free(note);
+    text(ctx, s->font, ui_shorten(s->font, n->note, right - x), x, ty, s->c.dim);
 }
 
 void rows_draw(void *ctx, sidebar *s, double y, double width, double height) {

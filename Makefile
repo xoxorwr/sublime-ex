@@ -13,7 +13,6 @@ SRC := $(PORTABLE) $(wildcard src/host/*.c) $(OS)
 OBJ := $(SRC:src/%.c=build/%.o)
 GHOSTTY := $(GHOSTTY_DIR)/lib/libghostty-vt.a
 FLAGS := $(DIRS:%=-Isrc/%) -I$(GHOSTTY_DIR)/include -DGHOSTTY_STATIC -Wall -Wextra -Wno-sign-compare
-PARTS := $(filter-out build/main.o,$(OBJ))
 
 all: build/stmod.so build/stmod.sublime-package
 build/stmod.so: $(OBJ) $(GHOSTTY)
@@ -31,8 +30,9 @@ build/%.o: src/%.c Makefile | $(GHOSTTY)
 build/testwin: test/window.c
 	@mkdir -p $(@D)
 	$(CC) -O2 -Wall -Wextra -o $@ $< -lX11
-build/search_test: test/search_test.c $(PARTS) $(GHOSTTY)
-	$(CC) $(CFLAGS) $(FLAGS) -fsanitize=address,undefined -o $@ $^ -lm
+# All of it with the sanitizer, so that it also watches the arenas.
+build/search_test: test/search_test.c $(filter-out src/main.c,$(SRC)) $(wildcard src/*/*.h) $(GHOSTTY)
+	$(CC) $(CFLAGS) $(FLAGS) -Wno-maybe-uninitialized -Wno-format-truncation -fsanitize=address,undefined -o $@ $(filter %.c %.a,$^) -lm
 install: all
 	install -Dm755 build/stmod.so $(DESTDIR)$(LIBDIR)/sublime-ex/stmod.so
 	install -d $(DESTDIR)$(PREFIX)/bin
@@ -45,7 +45,7 @@ uninstall:
 	rm -rf $(DESTDIR)$(LIBDIR)/sublime-ex $(DESTDIR)$(PREFIX)/share/licenses/sublime-ex
 	rm -f $(DESTDIR)$(PREFIX)/bin/sublime-ex $(DESTDIR)$(SUBLIME_DIR)/Packages/stmod.sublime-package $(DESTDIR)$(PREFIX)/share/applications/sublime-ex.desktop
 check: all build/search_test
-	ASAN_OPTIONS=detect_leaks=0 build/search_test
+	build/search_test
 	python3 test/split_test.py
 
 # Compiles what should build anywhere for Windows and macOS (needs mingw-w64 and zig).

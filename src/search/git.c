@@ -1,8 +1,6 @@
-#define _GNU_SOURCE // asprintf
 #include "git.h"
 #include "os.h"
 #include "search.h"
-#include "str.h"
 
 enum { MAX_REPOS = 16 };
 typedef struct { char *path, letter; } entry;
@@ -34,50 +32,46 @@ void git_cancel(void) {
     running = NULL;
 }
 
-static int read_repo(int gen, const char *root, entry **list, int n) {
+static int read_repo(arena *a, int gen, const char *root, entry **list, int n) {
     static char *const cmd[] = { "git", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
                                  "--untracked-files=all", NULL };
     size_t len = 0;
     pthread_mutex_lock(&find.lock);
-    process *p = gen == find.gen ? process_start(cmd, root) : NULL;
+    process *p = gen == find.gen ? process_start(a, cmd, root) : NULL;
     if (p) running = p;
     pthread_mutex_unlock(&find.lock);
     if (!p) return n;
-    char *text = process_read(p, &len);
+    char *text = process_read(a, p, &len);
     pthread_mutex_lock(&find.lock);
     if (running == p) running = NULL;
     pthread_mutex_unlock(&find.lock);
-    process_free(p);
+    process_wait(p);
     for (char *s = text; s && s + 3 < text + len; s += strlen(s) + 1) { // "XY path", zero ended
-        entry e = { .letter = git_letter(s) };
-        if (asprintf(&e.path, "%s/%s", root, s + 3) < 0) abort();
-        *list = realloc(*list, (n + 1) * sizeof **list);
-        (*list)[n++] = e;
+        entry e = { arena_text(a, "%s/%s", root, s + 3), git_letter(s) };
+        arena_add(a, *list, n) = e;
         if (*s == 'R' || *s == 'C') s += strlen(s) + 1; // followed by the old name
     }
-    free(text);
     return n;
 }
 
 void git_mark(int gen) {
+    arena mem = { 0 };
     char *roots[MAX_REPOS], *last = NULL;
     int nroots = 0, n = 0;
     entry *list = NULL;
     pthread_mutex_lock(&find.lock);
     for (int i = 0; gen == find.done && i < find.r.nfiles && nroots < MAX_REPOS; i++) {
-        char *dir = strdup(find.r.files[i].path);
-        int k = 0, len = strrchr(dir, '/') - dir;
-        if (last && (int)strlen(last) == len && !strncmp(last, dir, len)) { free(dir); continue; } // same folder
-        free(last);
-        last = copy_part(dir, len);
-        if (!repo_of(dir)) { free(dir); continue; }
+        const char *path = find.r.files[i].path;
+        int k = 0, len = strrchr(path, '/') - path;
+        if (last && (int)strlen(last) == len && !strncmp(last, path, len)) continue; // same folder
+        last = arena_copy(&mem, path, len);
+        char *dir = arena_copy(&mem, path, strlen(path));
+        if (!repo_of(dir)) continue;
         while (k < nroots && strcmp(roots[k], dir)) k++;
         if (k == nroots) roots[nroots++] = dir;
-        else free(dir);
     }
     pthread_mutex_unlock(&find.lock);
-    free(last);
-    for (int i = 0; i < nroots; i++) { n = read_repo(gen, roots[i], &list, n); free(roots[i]); }
+    for (int i = 0; i < nroots; i++) n = read_repo(&mem, gen, roots[i], &list, n);
     if (n) qsort(list, n, sizeof *list, by_path);
     pthread_mutex_lock(&find.lock);
     for (int i = 0; n && gen == find.done && i < find.r.nfiles; i++) {
@@ -85,6 +79,5 @@ void git_mark(int gen) {
         find.r.files[i].git = e ? e->letter : 0;
     }
     pthread_mutex_unlock(&find.lock);
-    while (n) free(list[--n].path);
-    free(list);
+    arena_free(&mem);
 }

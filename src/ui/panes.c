@@ -49,8 +49,7 @@ void panes_forget(void *win) {
 
 pane *pane_at(void *win, double x, double y) {
     for (int i = 0; i < npanes; i++) {
-        rect r = panes[i].r;
-        if (panes[i].win == win && x >= r.l && x < r.r && y >= r.t && y < r.b && pane_alive(&panes[i])) return &panes[i];
+        if (panes[i].win == win && inside(panes[i].r, x, y) && pane_alive(&panes[i])) return &panes[i];
     }
     return NULL;
 }

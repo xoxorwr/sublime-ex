@@ -35,6 +35,7 @@ typedef struct {
     int any_open;         // some row can be collapsed
     char status[160], undo[80]; // undo: what can be undone
     results r;
+    arena mem;            // of the rows
     node *rows; int nrows, sel;
     double scroll, view_h;
 } search_state;
@@ -65,7 +66,7 @@ void find_replace_all(void);                   // these two ask for confirmation
 void find_replace_files(int from, int end);
 void find_replace_hit(int h);
 void replace_confirmed(int gen, project proj); // takes over proj
-char *replace_apply(const char *data, size_t len, const results *r, const file *f, char **with, size_t *out_len);
+char *replace_apply(arena *a, const char *data, size_t len, const results *r, const file *f, char **with, size_t *out_len);
 
 // search_tree.c
 void rows_build(void);

@@ -20,6 +20,7 @@ static void on_draw(void *win, void *ctx) {
         if (getenv("STMOD_TEST")) fprintf(stderr, "[stmod] renderer=%s\n", ctx_name(ctx));
     }
     drag_draw(win, ctx);
+    arena_empty(&scratch);
 }
 
 static int on_event(void *win, event *e) {

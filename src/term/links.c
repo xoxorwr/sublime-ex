@@ -6,7 +6,7 @@ static int is_url(const char *s) { return !strncmp(s, "https://", 8) || !strncmp
 
 // "path", "path:12" or "path:12:5", relative to where the program in front runs.
 static int open_path(term *t, char *s) {
-    char dir[4096] = "", path[8192], msg[8300];
+    char dir[4096] = "", path[8192];
     int at[2] = { 1, 1 }, n = strlen(s);
     for (int found = 0; found < 2; found++) {
         int i = n;
@@ -23,7 +23,7 @@ static int open_path(term *t, char *s) {
         if (*s == '/') snprintf(path, sizeof path, "%s", s);
         else if (*s == '~' && s[1] == '/' && home) snprintf(path, sizeof path, "%s%s", home, s + 1);
         else snprintf(path, sizeof path, "%s/%s", dir, tries[i]);
-        if (path_is_file(path)) return ipc_send(msg, snprintf(msg, sizeof msg, "open 0 %d %d %s", at[0], at[1], path));
+        if (path_is_file(path)) return ipc_send("open 0 %d %d %s", at[0], at[1], path);
     }
     return 0;
 }
@@ -34,7 +34,7 @@ int term_open_link(term *t, int x, int y) {
     GhosttyTerminalSelectWordOptions w = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectWordOptions);
     GhosttyTerminalSelectionFormatOptions o = GHOSTTY_INIT_SIZED(GhosttyTerminalSelectionFormatOptions);
     GhosttySelection sel = GHOSTTY_INIT_SIZED(GhosttySelection);
-    char s[2100], msg[2200];
+    char s[2100];
     size_t n = 0;
     w.ref = GHOSTTY_INIT_SIZED(GhosttyGridRef);
     if (ghostty_terminal_grid_ref(t->vt, p, &w.ref)) return 0;
@@ -50,6 +50,6 @@ int term_open_link(term *t, int x, int y) {
     while (n && strchr(".:;!?", s[n - 1])) n--;
     s[n] = 0;
     if (!n) return 0;
-    if (is_url(s)) return ipc_send(msg, snprintf(msg, sizeof msg, "url %s", s));
+    if (is_url(s)) return ipc_send("url %s", s);
     return open_path(t, s);
 }

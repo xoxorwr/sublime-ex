@@ -30,7 +30,6 @@ static void line_with_link(void *ctx, sidebar *s, double *y, double right, const
     double x = PAD, line = shape(s->font, "Ag")->h + 4;
     text(ctx, s->font, shown, x, *y, s->c.dim);
     x += ui_width(s->font, shown);
-    free(shown);
     if (link) {
         double w = ui_width(s->font, link), dash = ui_width(s->font, " - ");
         if (x + dash + w > right) { x = PAD; *y += line; }

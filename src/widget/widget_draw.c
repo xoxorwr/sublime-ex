@@ -53,7 +53,6 @@ void widget_draw(widget *w, void *ctx, char *box, int focused) {
     if (!small) {
         char *shown = ui_shorten(font, count, count_w - 10);
         text(ctx, font, shown, right + 8, floor(y + (BOX_H - shape(font, "Ag")->h) / 2), w->total || !w->f[W_QUERY].len ? k.c.dim : k.c.git_conflict);
-        free(shown);
     }
     x = r.r - 4 * BUTTON - EDGE + 2;
     button(ctx, &k, &x, y, ICON_ARROW_UP, A_PREVIOUS, "Previous Match (Shift+Enter)", none);

@@ -12,22 +12,17 @@ struct search_job {
     char problem[300];
     expected compiled; // with the pattern, if replacements are wanted
     cxx_string with;
-    void **owned; int nowned;
+    arena mem, line; // of the search, this included, and of the line being reported
 };
-
-static void *own(search_job *s, void *p) { // free with the search
-    s->owned = realloc(s->owned, (s->nowned + 1) * sizeof *s->owned);
-    return s->owned[s->nowned++] = p;
-}
 
 static cxx_string string8(search_job *s, const char *str) {
     size_t n = strlen(str);
-    return (cxx_string){ (n + 1) | 1, n, own(s, copy_part(str, n)) };
+    return (cxx_string){ (n + 1) | 1, n, arena_copy(&s->mem, str, n) };
 }
 
 static cxx_string string32(search_job *s, const char *str) {
     size_t n;
-    uint32_t *c = own(s, utf8_decode(str, strlen(str), &n));
+    uint32_t *c = utf8_decode(&s->mem, str, strlen(str), &n);
     return (cxx_string){ (n + 1) | 1, n, c };
 }
 
@@ -37,8 +32,8 @@ static const uint32_t *chars(const cxx_string *s, size_t *n) {
     return is_long ? s->s : (const uint32_t *)((const char *)s + 4);
 }
 
-static char *to_utf8(const uint32_t *c, size_t n, size_t *len) {
-    char *out = malloc(n * 4 + 1);
+static char *to_utf8(arena *a, const uint32_t *c, size_t n, size_t *len) {
+    char *out = arena_get(a, n * 4 + 1);
     *len = 0;
     for (size_t i = 0; i < n; i++) *len += utf8_put(out + *len, c[i]);
     out[*len] = 0;
@@ -46,7 +41,7 @@ static char *to_utf8(const uint32_t *c, size_t n, size_t *len) {
 }
 
 static cxx_vector patterns(search_job *s, char **list, int n) {
-    filter_pattern *p = own(s, calloc(n + 1, sizeof *p));
+    filter_pattern *p = arena_get(&s->mem, (n + 1) * sizeof *p);
     for (int i = 0; i < n; i++) {
         p[i].pattern = string8(s, list[i]);
         p[i].kind = strchr(list[i], '/') ? FILTER_PATH : *list[i] == '*' && list[i][1] && !strpbrk(list[i] + 1, "*?") ? FILTER_SUFFIX : FILTER_NAME;
@@ -55,7 +50,7 @@ static cxx_vector patterns(search_job *s, char **list, int n) {
 }
 
 static cxx_view view(search_job *s, const char *str) {
-    char *c = own(s, strdup(str));
+    char *c = arena_copy(&s->mem, str, strlen(str));
     return (cxx_view){ c, c + strlen(c) };
 }
 
@@ -71,8 +66,8 @@ static map_node *tree(map_node *n, int count, map_node *up) { // balanced, from 
 }
 
 static void add_unsaved(search_job *s, const unsaved_file *files, int n) {
-    unsaved_file *sorted = own(s, malloc((n + 1) * sizeof *sorted));
-    map_node *nodes = own(s, calloc(n + 1, sizeof *nodes));
+    unsaved_file *sorted = arena_get(&s->mem, (n + 1) * sizeof *sorted);
+    map_node *nodes = arena_get(&s->mem, (n + 1) * sizeof *nodes);
     if (n) memcpy(sorted, files, n * sizeof *sorted);
     qsort(sorted, n, sizeof *sorted, by_path);
     for (int i = 0; i < n; i++) {
@@ -100,7 +95,7 @@ static void prepare_replace(search_job *s, const search_query *q) {
     FN(void (*)(void *, const void *, const void *, int), RVA_REGEX_COMPILE)(&s->compiled, c, c + n, flags);
     FN(void (*)(void *), RVA_U32_FREE)(&pattern);
     cxx_string with = string32(s, q->replace);
-    uint32_t *f = own(s, malloc((with.len + 5) * sizeof *f));
+    uint32_t *f = arena_get(&s->mem, (with.len + 5) * sizeof *f);
     f[0] = MARK_MATCH; f[1] = '$'; f[2] = '&'; f[3] = MARK_WITH;
     memcpy(f + 4, with.s, with.len * sizeof *f);
     f[with.len + 4] = MARK_END;
@@ -121,7 +116,7 @@ static void fill_in(search_job *s, const cxx_string *line, const search_region *
             if (end == len) break;
             size_t to = at + with - match;
             for (int j = 0; j < n; j++)
-                if (regions[j].from == at && regions[j].to == to && !m[j].with) m[j].with = to_utf8(c + with + 1, end - with - 1, &bytes);
+                if (regions[j].from == at && regions[j].to == to && !m[j].with) m[j].with = to_utf8(&s->line, c + with + 1, end - with - 1, &bytes);
             at = to - 1;
             i = end;
         }
@@ -134,12 +129,12 @@ static int report(search_job *s, const char *path, const search_line *l) {
     int n = (search_region *)l->regions.to - r, k = 0, more = 1;
     size_t len, bytes = 0;
     const uint32_t *c = chars(&l->text, &len);
-    found_match *m = calloc(n + 1, sizeof *m);
-    char *text = malloc(len * 4 + 1);
-    int *at = malloc((len + 1) * sizeof *at); // character to byte
+    found_match *m = arena_get(&s->line, (n + 1) * sizeof *m);
+    char *text = arena_get(&s->line, len * 4 + 1);
+    int *at = arena_get(&s->line, (len + 1) * sizeof *at); // character to byte
     for (size_t i = 0; i < len; i++) { at[i] = bytes; bytes += utf8_put(text + bytes, c[i]); }
     text[at[len] = bytes] = 0;
-    search_region *used = malloc((n + 1) * sizeof *used);
+    search_region *used = arena_get(&s->line, (n + 1) * sizeof *used);
     for (int i = 0; i < n; i++) {
         if (r[i].from < 0 || r[i].from > (int64_t)len || r[i].to <= r[i].from) continue; // it began on a line above
         int cut = r[i].to > (int64_t)len;
@@ -148,8 +143,7 @@ static int report(search_job *s, const char *path, const search_line *l) {
     }
     if (k && s->with.len && s->compiled.ok) fill_in(s, &l->text, used, m, k);
     if (k) more = s->calls.found(s->data, &(found_line){ path, l->number + 1, text, m, k });
-    for (int i = 0; i < k; i++) free(m[i].with);
-    free(m); free(text); free(at); free(used);
+    arena_empty(&s->line);
     return more;
 }
 
@@ -165,10 +159,11 @@ static void on_result(void *h, const search_result *r) {
     if (r->problem >= SEARCH_REGEX_PROBLEM) s->failed++;
     if (s->silent || s->enough || !r->matches) return;
     int is_long = r->path.cap & 1;
-    char *path = is_long ? copy_part(r->path.s, r->path.len) : copy_part((const char *)&r->path + 1, (r->path.cap & 0xff) >> 1);
+    arena mem = { 0 };
+    char *path = is_long ? arena_copy(&mem, r->path.s, r->path.len) : arena_copy(&mem, (const char *)&r->path + 1, (r->path.cap & 0xff) >> 1);
     for (const search_line *l = r->lines.from; l != r->lines.to && !s->enough; l++)
         if (!report(s, path, l)) { s->enough = 1; stop(s); }
-    free(path);
+    arena_free(&mem);
 }
 
 static void on_error(void *h, const cxx_string *text) { // "Why.  The error occurred ... in regular expression ..."
@@ -188,9 +183,8 @@ static void on_done(void *h) {
     }
     if (s->with.len) FN(void (*)(void *), RVA_REGEX_FREE)(&s->compiled);
     FN(void (*)(void *), RVA_FREE_ARENA)(&s->spec);
-    for (int i = 0; i < s->nowned; i++) free(s->owned[i]);
-    free(s->owned);
-    free(s);
+    arena_free(&s->line);
+    arena_free(&s->mem); // and s
 }
 
 static void *handler_vt[SEARCH_SLOTS] = {
@@ -199,7 +193,9 @@ static void *handler_vt[SEARCH_SLOTS] = {
 };
 
 search_job *host_search(const search_query *q, search_calls calls, void *data) {
-    search_job *s = calloc(1, sizeof *s);
+    arena mem = { 0 };
+    search_job *s = arena_get(&mem, sizeof *s);
+    s->mem = mem;
     search_spec *p = &s->spec;
     s->calls = calls;
     s->data = data;
@@ -212,7 +208,7 @@ search_job *host_search(const search_query *q, search_calls calls, void *data) {
     p->max_file = 100 << 20; p->max_result = 16 << 20; // Sublime's defaults
     p->file_filter = (filter){ patterns(s, q->include, q->ninclude), patterns(s, q->exclude, q->nexclude) };
     p->folder_filter.exclude = patterns(s, q->skip_folders, q->nskip_folders);
-    cxx_view *folders = own(s, malloc((q->nfolders + 1) * sizeof *folders));
+    cxx_view *folders = arena_get(&s->mem, (q->nfolders + 1) * sizeof *folders);
     for (int i = 0; i < q->nfolders; i++) folders[i] = view(s, q->folders[i]);
     p->folders = (cxx_vector){ folders, folders + q->nfolders, folders + q->nfolders };
     if (q->nfiles) {

@@ -36,10 +36,9 @@ void ui_center(void *ctx, void *font, const char *s, rect r, uint32_t c) {
     text(ctx, font, s, floor(r.l + (r.r - r.l - g->w) / 2), floor(r.t + (r.b - r.t - g->h) / 2), c);
 }
 
-char *ui_shorten(void *font, const char *s, double w) {
+void ui_fit(void *font, const char *s, double w, char *out) {
     int len = strlen(s), lo = 0, hi = len;
-    if (ui_width(font, s) <= w) return strdup(s);
-    char *out = malloc(len + 4);
+    if (ui_width(font, s) <= w) { memcpy(out, s, len + 1); return; }
     while (lo < hi) {
         int mid = (lo + hi + 1) / 2, cut = mid;
         while (cut > 0 && (s[cut] & 0xc0) == 0x80) cut--;
@@ -50,17 +49,20 @@ char *ui_shorten(void *font, const char *s, double w) {
     while (lo > 0 && (s[lo] & 0xc0) == 0x80) lo--;
     memcpy(out, s, lo);
     strcpy(out + lo, w > 8 ? "…" : "");
+}
+
+char *ui_shorten(void *font, const char *s, double w) {
+    char *out = arena_get(&scratch, strlen(s) + 4);
+    ui_fit(font, s, w, out);
     return out;
 }
 
 static ui_state *cur; // being drawn
 static ui_state *tipped;
 
-static int in(rect r, double x, double y) { return x >= r.l && x < r.r && y >= r.t && y < r.b; }
-
 static int top(ui_state *u, double x, double y) {
     int i = u->n - 1;
-    while (i >= 0 && !in(u->areas[i].r, x, y)) i--;
+    while (i >= 0 && !inside(u->areas[i].r, x, y)) i--;
     return i;
 }
 
@@ -74,7 +76,7 @@ void ui_area(rect r, int id, const char *tip) {
 }
 
 int ui_at(ui_state *u, double x, double y) { int i = top(u, x, y); return i < 0 ? -1 : u->areas[i].id; }
-int ui_hot(rect r) { return in(r, cur->mx, cur->my); }
+int ui_hot(rect r) { return inside(r, cur->mx, cur->my); }
 
 static int tip_due(void *unused) { (void)unused; tipped->repaint(); return 0; }
 

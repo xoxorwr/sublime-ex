@@ -79,7 +79,11 @@ def handle(msg):
         sublime.set_timeout(panes.released, 50)  # once the tab has moved
     elif kind == "project":
         gen, ignore = rest.split()
-        ipc.send("W %s\n%s" % (gen, search_project(window, ignore == "1")))
+        text = search_project(window, ignore == "1")
+        if not ipc.send("W %s\n%s" % (gen, text)):  # nobody there to delete the copies
+            for line in text.split("\n"):
+                if line[:1] == "T":
+                    os.unlink(line[1:])
     elif kind in ("confirm", "apply"):
         gen, _, text = rest.partition(" ")
         if kind == "apply" or sublime.ok_cancel_dialog(text, "Replace"):

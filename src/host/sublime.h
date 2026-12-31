@@ -7,6 +7,7 @@
 #include <string.h>
 
 typedef struct { double l, t, r, b; } rect;
+static inline int inside(rect r, double x, double y) { return x >= r.l && x < r.r && y >= r.t && y < r.b; }
 
 // Input. Sublime's own events; read them with the functions below.
 typedef struct event event;
@@ -85,7 +86,7 @@ int is_tab(void *ctl);
 int is_tab_close(void *ctl);
 // A sheet is what a tab shows. It has a box on screen while its tab is in front.
 char *pane_box(void *pane);  // the first box; siblings follow if several tabs are selected
-void *box_sheet(void *box);  // NULL if it is not text
+void *box_sheet(void *box);  // NULL if it is not text, or there is no box
 char *text_box(void *text);  // from the control that draws the text
 int is_sheet_text(void *ctl);
 int sheet_has_name(void *sheet, const char *name); // up to 22 bytes

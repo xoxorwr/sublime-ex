@@ -1,5 +1,6 @@
 // Small widgets for our panels: text fitting, clickable areas, hover, tooltips.
 #pragma once
+#include "arena.h"
 #include "icons.h"
 #include "palette.h"
 #include "sublime.h"
@@ -8,7 +9,8 @@ void *ui_font(char *editor); // from window_editor: the font of labels
 double ui_width(void *font, const char *s);
 double ui_span(void *font, const char *s, int n); // width of the first n bytes
 void ui_center(void *ctx, void *font, const char *s, rect r, uint32_t c);
-char *ui_shorten(void *font, const char *s, double w); // malloc'd, with an ellipsis
+char *ui_shorten(void *font, const char *s, double w); // with an ellipsis; in scratch
+void ui_fit(void *font, const char *s, double w, char *out); // same, into out, which has 4 bytes more than s
 
 // Areas are registered while drawing; the latest one is on top. Each panel has its own set.
 typedef struct {

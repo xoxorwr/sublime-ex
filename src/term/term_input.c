@@ -108,11 +108,11 @@ int term_key(term *t, event *e) {
 
 static void paste(term *t, const char *text) {
     size_t len = strlen(text), n = 0, cap = len * 2 + 32;
-    char *in = strdup(text), *out = malloc(cap);
+    arena mem = { 0 };
+    char *in = arena_copy(&mem, text, len), *out = arena_get(&mem, cap);
     if (!ghostty_paste_encode(in, len, term_mode(t, GHOSTTY_MODE_BRACKETED_PASTE), out, cap, &n)) term_send(t, out, n);
     term_to_bottom(t);
-    free(in);
-    free(out);
+    arena_free(&mem);
 }
 
 int term_copy(term *t) {

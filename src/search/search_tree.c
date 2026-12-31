@@ -1,45 +1,26 @@
 #include "search.h"
+#include "hashes.h"
 #include "keep_case.h"
 #include "str.h"
 
-// Folders the user closed, by path; kept across searches.
-static char **closed;
-static int nclosed;
+static hashes closed; // folders and files, by path; kept across searches
 
-static int closed_at(const char *key) {
-    for (int i = 0; i < nclosed; i++) if (!strcmp(closed[i], key)) return i;
-    return -1;
-}
-
-static void set_closed(const char *key, int on) {
-    int i = closed_at(key);
-    if (on && i < 0) {
-        closed = realloc(closed, (nclosed + 1) * sizeof *closed);
-        closed[nclosed++] = strdup(key);
-    } else if (!on && i >= 0) {
-        free(closed[i]);
-        closed[i] = closed[--nclosed];
-    }
-}
-
-void rows_forget_folders(void) {
-    while (nclosed) free(closed[--nclosed]);
-}
+static int is_closed(const char *key) { return hashes_have(&closed, hash_text(0, key)); }
+static void set_closed(const char *key, int on) { hashes_put(&closed, hash_text(0, key), on); }
+void rows_forget_folders(void) { closed.n = 0; }
 
 static node *add(int kind, int depth, int index, int count, int open, char *label) {
-    static int cap;
-    if (find.nrows == cap) find.rows = realloc(find.rows, (cap = cap ? cap * 2 : 256) * sizeof(node));
-    node *n = &find.rows[find.nrows++];
+    node *n = &arena_add(&find.mem, find.rows, find.nrows);
     *n = (node){ .kind = kind, .depth = depth, .index = index, .count = count, .open = open, .label = label };
     return n;
 }
 
-// What a match becomes, or NULL if we are not replacing or cannot tell. malloc'd.
+// What a match becomes, or NULL if we are not replacing or cannot tell. In scratch.
 static char *replacement(const hit *h) {
     const char *to = find.f[F_REPLACE].s, *raw = find.r.lines[h->src].text + h->from;
     if (!find.replacing || !*to) return NULL;
     if (h->cut || (find.opts[O_REGEX] && !(to = h->with))) return NULL;
-    char *out = find.opts[O_KEEP_CASE] ? keep_case(raw, h->to - h->from, to) : strdup(to);
+    char *out = find.opts[O_KEEP_CASE] ? keep_case(&scratch, raw, h->to - h->from, to) : arena_copy(&scratch, to, strlen(to));
     for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
     return out;
 }
@@ -48,22 +29,20 @@ static char *replacement(const hit *h) {
 static void add_hit(int i, int depth) {
     hit *h = &find.r.hits[i];
     int end = h->start + h->len;
-    char *to = replacement(h), *label = malloc(strlen(h->text) + (to ? strlen(to) : 0) + 1);
-    sprintf(label, "%.*s%s%s", end, h->text, to ? to : "", h->text + end);
+    char *to = replacement(h), *label = arena_text(&find.mem, "%.*s%s%s", end, h->text, to ? to : "", h->text + end);
     node *n = add(N_HIT, depth, i, 0, 0, label);
     n->from = h->start;
     n->to = end;
     n->added = to ? strlen(to) : 0;
-    free(to);
 }
 
 static void add_file(int i, int depth, const char *name, const char *note) {
     file *f = &find.r.files[i];
-    int open = closed_at(f->rel) < 0;
+    int open = !is_closed(f->rel);
     if (!f->left) return;
-    node *n = add(N_FILE, depth, i, f->left, open, strdup(name));
-    n->note = note ? strdup(note) : NULL;
-    n->key = strdup(f->rel);
+    node *n = add(N_FILE, depth, i, f->left, open, arena_copy(&find.mem, name, strlen(name)));
+    n->note = note ? arena_copy(&find.mem, note, strlen(note)) : NULL;
+    n->key = arena_copy(&find.mem, f->rel, strlen(f->rel)); // the results may go before the rows
     for (int h = f->first; open && h < f->first + f->count; h++) if (!find.r.hits[h].gone) add_hit(h, depth + 1);
 }
 
@@ -84,9 +63,9 @@ static void add_tree(int lo, int hi, int skip, int depth) {
             len = more;
         }
         if (!count) { lo = end; continue; }
-        char *key = copy_part(find.r.files[lo].rel, skip + len - 1);
-        int open = closed_at(key) < 0;
-        node *n = add(N_DIR, depth, lo, count, open, copy_part(p, len - 1));
+        char *key = arena_copy(&find.mem, find.r.files[lo].rel, skip + len - 1);
+        int open = !is_closed(key);
+        node *n = add(N_DIR, depth, lo, count, open, arena_copy(&find.mem, p, len - 1));
         n->key = key;
         n->end = end;
         if (open) add_tree(lo, end, skip + len, depth + 1);
@@ -94,18 +73,13 @@ static void add_tree(int lo, int hi, int skip, int depth) {
     }
 }
 
-void rows_build(void) {
-    for (int i = 0; i < find.nrows; i++) {
-        node *n = &find.rows[i];
-        free(n->label); free(n->note); free(n->key); free(n->fit);
-    }
+void rows_build(void) { // while drawing
+    arena_empty(&find.mem);
     find.nrows = find.dirty = 0;
     if (find.tree) add_tree(0, find.r.nfiles, 0, 0);
     else for (int i = 0; i < find.r.nfiles; i++) {
         const char *rel = find.r.files[i].rel, *slash = strrchr(rel, '/');
-        char *dir = slash ? copy_part(rel, slash - rel) : NULL;
-        add_file(i, 0, slash ? slash + 1 : rel, dir);
-        free(dir);
+        add_file(i, 0, slash ? slash + 1 : rel, slash ? arena_copy(&scratch, rel, slash - rel) : NULL);
     }
     if (find.sel >= find.nrows) find.sel = find.nrows - 1;
     find.any_open = 0;

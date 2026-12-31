@@ -1,7 +1,7 @@
 // What was typed into a text field before.
 #pragma once
-enum { MAX_KEPT = 50 };
-typedef struct { char *s[MAX_KEPT]; int n, at, browsing; char draft[256]; } history;
+enum { MAX_KEPT = 50, MAX_TEXT = 256 }; // of a field
+typedef struct { char s[MAX_KEPT][MAX_TEXT]; int n, at, browsing; char draft[MAX_TEXT]; } history;
 
 void history_keep(history *h, const char *now);
 void history_leave(history *h);                             // the text was edited

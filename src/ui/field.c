@@ -1,5 +1,6 @@
 #include "field.h"
 #include "os.h"
+#include "str.h"
 #include <math.h>
 
 static field *held; // the mouse is selecting in it
@@ -40,15 +41,6 @@ static int step_word(field *f, int dir) {
     return at;
 }
 
-static int utf8(uint32_t c, char *o) {
-    if (c < 0x20 || c == 0x7f || c > 0x10ffff) return 0;
-    if (c < 0x80) { o[0] = c; return 1; }
-    int n = c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
-    for (int i = n - 1; i; i--, c >>= 6) o[i] = 0x80 | (c & 63);
-    o[0] = (0xf00 >> n) | c;
-    return n;
-}
-
 static struct { field *f; void (*edited)(field *); } pasting;
 static void paste(const char *text) { // first line only
     if (text && pasting.f && field_insert(pasting.f, text, strcspn(text, "\r\n"))) pasting.edited(pasting.f);
@@ -60,7 +52,7 @@ int field_key(field *f, event *e, void (*edited)(field *)) {
     uint32_t key = k.key, mods = k.mods;
     char buf[4];
     if (event_type(e) == EV_TEXT) {
-        if (field_insert(f, buf, utf8(k.text, buf))) edited(f);
+        if (field_insert(f, buf, k.text < 0x20 || k.text == 0x7f ? 0 : utf8_put(buf, k.text))) edited(f);
         return 1;
     }
     if (!k.pressed) return -1;
@@ -127,7 +119,6 @@ void field_draw(void *ctx, const skin *k, field *f, rect r, double reserve, cons
     }
     char *shown = ui_shorten(k->font, f->len ? f->s + from : hint, room);
     text(ctx, k->font, shown, x, ty, f->len ? k->c.fg : k->c.dim);
-    free(shown);
     if (!focused || f->caret < from) return;
     x += ui_span(k->font, f->s + from, f->caret - from);
     if (x <= r.l + 7 + room) fill(ctx, (rect){ x, ty, x + 1, ty + h }, k->c.fg);

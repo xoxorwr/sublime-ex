@@ -1,6 +1,7 @@
 // Calls into Sublime Text, and hooks in its vtables.
 #include "build.h"
 #include "os.h"
+#include "str.h"
 
 uintptr_t base;
 void *cur_win;
@@ -144,19 +145,16 @@ void *font_load(const char *face, double size, int style) {
     return FN(void *(*)(const char *, int, float), RVA_LOAD_FONT)(face, style, size);
 }
 
-static struct { void *font; char *str; run *r; } runs[4096];
+static struct { uint64_t key; run *r; } runs[4096]; // key: hash of the font and the text
 
 run *shape(void *font, const char *str) {
     typedef run *shape_fn(void *, const char *, size_t);
-    uint32_t h = 2166136261u ^ (uint32_t)((uintptr_t)font >> 4);
-    for (const char *c = str; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
-    int i = h % 4096;
-    if (runs[i].r && runs[i].font == font && !strcmp(runs[i].str, str)) return runs[i].r;
+    uint64_t key = hash_text(hash_bytes(0, &font, sizeof font), str);
+    int i = key % 4096;
+    if (runs[i].r && runs[i].key == key) return runs[i].r;
     if (runs[i].r) FN(void (*)(void *), RVA_FREE)(runs[i].r);
-    free(runs[i].str);
     void *shaper = AT(void *, font, AT_FONT_SHAPER);
-    runs[i].font = font;
-    runs[i].str = strdup(str);
+    runs[i].key = key;
     runs[i].r = (*(shape_fn ***)shaper)[SLOT_SHAPE](shaper, str, strlen(str));
     return runs[i].r;
 }
@@ -233,7 +231,7 @@ char *pane_box(void *pane) {
     char *all = AT(char *, pane, AT_PANE_BOXES);
     return is_control(all) ? child(all) : NULL;
 }
-void *box_sheet(void *box) { return is_a(box, RVA_SHEET_BOX_VT) ? AT(void *, box, AT_BOX_SHEET) : NULL; }
+void *box_sheet(void *box) { return box && is_a(box, RVA_SHEET_BOX_VT) ? AT(void *, box, AT_BOX_SHEET) : NULL; }
 int is_sheet_text(void *ctl) { return ctl && is_a(ctl, RVA_SHEET_TEXT_VT); }
 char *text_box(void *text) {
     char *view = parent(text), *box = view ? parent(view) : NULL;

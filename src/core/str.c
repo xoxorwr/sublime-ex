@@ -1,13 +1,5 @@
 #include "str.h"
-#include <stdlib.h>
 #include <string.h>
-
-char *copy_part(const char *s, size_t n) {
-    char *c = malloc(n + 1);
-    memcpy(c, s, n);
-    c[n] = 0;
-    return c;
-}
 
 static int lower(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 
@@ -20,15 +12,17 @@ char *find_ignore_case(const char *s, const char *what) {
     return NULL;
 }
 
-uint64_t hash_bytes(const char *s, size_t len) {
-    uint64_t h = 14695981039346656037u;
-    while (len--) h = (h ^ (uint8_t)*s++) * 1099511628211u;
+uint64_t hash_bytes(uint64_t before, const void *data, size_t len) {
+    const uint8_t *s = data;
+    uint64_t h = before ? before : 14695981039346656037u;
+    while (len--) h = (h ^ *s++) * 1099511628211u;
     return h;
 }
+uint64_t hash_text(uint64_t before, const char *s) { return hash_bytes(before, s, strlen(s) + 1); }
 
-uint32_t *utf8_decode(const char *str, size_t len, size_t *n) {
+uint32_t *utf8_decode(arena *a, const char *str, size_t len, size_t *n) {
     const uint8_t *s = (const uint8_t *)str, *end = s + len;
-    uint32_t *out = malloc((len + 1) * sizeof *out);
+    uint32_t *out = arena_get(a, (len + 1) * sizeof *out);
     for (*n = 0; s < end;) {
         int more = *s < 0x80 ? 0 : *s >= 0xf0 && *s < 0xf8 ? 3 : *s >= 0xe0 ? 2 : *s >= 0xc0 ? 1 : -1;
         uint32_t c = more <= 0 ? *s : *s & (0x3f >> more);

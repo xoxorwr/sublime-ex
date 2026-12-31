@@ -1,3 +1,4 @@
+#include "arena.h"
 #include "palette.h"
 #include "term.h"
 #include <math.h>
@@ -15,8 +16,6 @@ static void *font(double size, int style) {
     fonts[nfonts] = (sized_font){ font_load(look.face, size, style), size, style };
     return fonts[nfonts++].font;
 }
-
-static uint32_t from_hex(unsigned c) { return 0xff000000 | __builtin_bswap32(c << 8); }
 
 int look_set(const char *msg) {
     unsigned c[9];
@@ -141,8 +140,8 @@ static cell_look look_of(term *t, const GhosttyRenderStateColors *c, int selecte
 void term_draw(term *t, void *ctx, rect r, int focused) {
     double x0 = r.l, y0 = r.t;
     int cols = (r.r - r.l) / look.cell_w, rows = (r.b - r.t) / look.cell_h; // what fits, see view_fit
-    static cell_look *row;
-    static int cap;
+    cell_look *row = NULL;
+    int cap = 0;
     double cw = look.cell_w, ch = look.cell_h;
     GhosttyRenderStateColors c = GHOSTTY_INIT_SIZED(GhosttyRenderStateColors);
     GhosttyRenderStateCursor cur = GHOSTTY_INIT_SIZED(GhosttyRenderStateCursor);
@@ -159,7 +158,7 @@ void term_draw(term *t, void *ctx, rect r, int focused) {
         if (ghostty_render_state_row_get(t->rows, GHOSTTY_RENDER_STATE_ROW_DATA_CELLS, &t->cells)) continue;
         int n = 0;
         while (ghostty_render_state_row_cells_next(t->cells)) {
-            if (n == cap) row = realloc(row, (cap = cap * 2 + 256) * sizeof *row);
+            if (n == cap) { row = arena_grow(&scratch, row, cap * sizeof *row, (cap * 2 + 256) * sizeof *row); cap = cap * 2 + 256; }
             row[n] = look_of(t, &c, selected && n >= sel.start_x && n <= sel.end_x);
             if (!row[n].cells && n) row[n].bg = row[n - 1].bg;
             n++;

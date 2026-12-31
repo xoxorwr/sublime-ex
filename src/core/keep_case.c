@@ -1,7 +1,6 @@
 // Same rules as VS Code: all upper, all lower or first letter; parts split by
 // "-" or "_" are handled one by one if both sides have as many. ASCII letters only.
 #include "keep_case.h"
-#include <stdlib.h>
 #include <string.h>
 
 static int upper(char c) { return c >= 'A' && c <= 'Z'; }
@@ -25,9 +24,10 @@ static int parts(const char *s, int n, char sep) {
     return c;
 }
 
-char *keep_case(const char *m, int n, const char *to) {
-    char *out = strdup(to), *s = out, sep = 0;
-    int len = strlen(to), dash = parts(m, n, '-'), line = parts(m, n, '_');
+char *keep_case(arena *mem, const char *m, int n, const char *to) {
+    int len = strlen(to);
+    char *out = arena_copy(mem, to, len), *s = out, sep = 0;
+    int dash = parts(m, n, '-'), line = parts(m, n, '_');
     if (dash > 1 && line == 1 && dash == parts(to, len, '-')) sep = '-';
     if (line > 1 && dash == 1 && line == parts(to, len, '_')) sep = '_';
     if (!sep) { like(m, n, out, len); return out; }

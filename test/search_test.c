@@ -1,38 +1,75 @@
 // Search helpers without Sublime: make check
 #include "filters.h"
 #include "git.h"
+#include "hashes.h"
 #include "keep_case.h"
 #include "search.h"
 #include "str.h"
 #include <assert.h>
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+#endif
+
+static arena mem;
 
 static void shown(const char *raw, const char *word) {
     int at, start = strstr(raw, word) - raw;
-    char *s = snippet(raw, strlen(raw), start, &at);
+    char *s = snippet(&mem, raw, strlen(raw), start, &at);
     assert(!strncmp(s + at, word, strlen(word)));
-    free(s);
 }
 
 static char *apply(const char *data, results *r, char **with) {
     size_t n;
-    char *s = replace_apply(data, strlen(data), r, &r->files[0], with, &n);
+    char *s = replace_apply(&mem, data, strlen(data), r, &r->files[0], with, &n);
     if (s) { s[n] = 0; assert(strlen(s) == n); }
     return s;
 }
 
 static void cased(const char *match, const char *to, const char *want) {
-    char *s = keep_case(match, strlen(match), to);
+    char *s = keep_case(&mem, match, strlen(match), to);
     assert(!strcmp(s, want));
-    free(s);
 }
 
 static void filtered(const char *text, const char *want) {
     char all[500] = "", *folders[] = { "/p/" };
-    filters f = { 0 };
+    filters f = { .mem = &mem };
     filters_add(&f, text, folders, 1, 1);
     for (int i = 0; i < f.n; i++) strcat(strcat(all, i ? " " : ""), f.list[i]);
     if (strcmp(all, want)) { fprintf(stderr, "%s: %s\n", text, all); abort(); }
-    filters_free(&f);
+}
+
+static void arenas(void) {
+    arena a = { 0 };
+    int *list = NULL, n = 0;
+    char *words[3000];
+    for (int i = 0; i < 3000; i++) { // a list and texts, mixed
+        arena_add(&a, list, n) = i;
+        words[i] = arena_text(&a, "word %d", i);
+        assert((uintptr_t)words[i] % 16 == 0);
+    }
+    for (int i = 0; i < 3000; i++) { assert(list[i] == i && atoi(words[i] + 5) == i); }
+    char *big = arena_get(&a, 5 << 20), *s = arena_copy(&a, "abc", 2);
+    assert(!big[(5 << 20) - 1] && !strcmp(s, "ab"));
+    arena_empty(&a);
+    char *g = arena_grow(&a, NULL, 0, 10), *more;
+    strcpy(g, "grows");
+    more = arena_grow(&a, g, 10, 8 << 20); // alone in its block, and larger than it
+    assert(!strcmp(more, "grows") && !more[10] && !more[(8 << 20) - 1]);
+    assert(arena_grow(&a, more, 8 << 20, (8 << 20) + 1) && arena_get(&a, 1));
+    arena_free(&a);
+    arena_free(&a);
+#ifdef __SANITIZE_ADDRESS__
+    char *old = arena_get(&a, 10);
+    assert(!__asan_address_is_poisoned(old + 9) && __asan_address_is_poisoned(old + 10));
+    arena_empty(&a);
+    assert(__asan_address_is_poisoned(old));
+    arena_free(&a);
+#endif
+    hashes h = { 0 };
+    for (int i = 1; i < 500; i++) hashes_put(&h, i, 1);
+    for (int i = 1; i < 500; i += 2) { hashes_put(&h, i, 0); hashes_put(&h, i, 0); }
+    for (int i = 1; i < 500; i++) assert(hashes_have(&h, i) == !(i % 2));
+    arena_free(&h.mem);
 }
 
 static void type(const char *s) { find.f[F_REPLACE] = (field){ 0 }; find_type(F_REPLACE, s); }
@@ -66,8 +103,8 @@ int main(void) {
     project one = project_parse("D/a\nM/a/z\nO/a/b"), two = project_parse("D/a/\nD/x/y");
     assert(one.nfolders == 1 && one.nopen == 2 && !strcmp(one.open[0], "/a/b"));
     assert(project_modified(&one, "/a/z") && !project_modified(&one, "/a/b"));
-    assert(!strcmp(project_relative(&one, "/a/b/c"), "b/c") && !strcmp(project_relative(&one, "/ab/c"), "/ab/c"));
-    assert(!strcmp(project_relative(&two, "/a/b/c"), "a/b/c") && !strcmp(project_relative(&two, "/x/y/z"), "y/z"));
+    assert(!strcmp(project_relative(&mem, &one, "/a/b/c"), "b/c") && !strcmp(project_relative(&mem, &one, "/ab/c"), "/ab/c"));
+    assert(!strcmp(project_relative(&mem, &two, "/a/b/c"), "a/b/c") && !strcmp(project_relative(&mem, &two, "/x/y/z"), "y/z"));
 
     project both = project_parse("Ma\nTt\nMb\nX*.o\nN.git\nN.svn");
     assert(both.nmodified == 2 && !strcmp(both.unsaved[0], "t") && !both.unsaved[1] && both.nskip_files == 1 && both.nskip_folders == 2);
@@ -78,7 +115,7 @@ int main(void) {
     filtered("x.{a,b}.{c,d}", "x.a.c x.a.c/* x.a.d x.a.d/* x.b.c x.b.c/* x.b.d x.b.d/*");
 
     size_t nc;
-    uint32_t *c = utf8_decode("aé€😀\xff\xc3", 12, &nc);
+    uint32_t *c = utf8_decode(&mem, "aé€😀\xff\xc3", 12, &nc);
     char back8[40];
     int nb = 0;
     for (size_t i = 0; i < nc; i++) nb += utf8_put(back8 + nb, c[i]);
@@ -96,5 +133,9 @@ int main(void) {
     assert(!apply("\"é x\tx\r\nb\nxx", &r, with) && !apply("\"é x\tx\rb\nb\nx", &r, with) && !apply("\"é x\tx\r\n", &r, with));
     char *some[] = { NULL, "B", NULL }; // leave the first and last match alone
     assert(!strcmp(apply("\"é x\tx\r\nb\nx", &r, some), "\"é x\tB\r\nb\nx"));
+    arena_free(&mem);
+    arena_free(&one.mem); arena_free(&two.mem); arena_free(&both.mem);
+    results_free(&r);
+    arenas();
     puts("search helpers ok");
 }

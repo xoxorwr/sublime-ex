@@ -17,6 +17,7 @@ typedef struct { void *font; palette c; } skin;
 extern uint32_t scheme_bg, scheme_fg, scheme_accent, scheme_match, scheme_select, scheme_red, scheme_green, scheme_yellow;
 extern uint32_t theme_thumb; // of scroll bars; may be see-through
 
+static inline uint32_t from_hex(uint32_t rrggbb) { return 0xff000000 | __builtin_bswap32(rrggbb << 8); }
 uint32_t mix(uint32_t a, uint32_t b, double t); // opaque
 uint32_t readable(uint32_t c, uint32_t bg, double want); // c, made lighter or darker if it has to be
 double contrast(uint32_t a, uint32_t b);        // 1 to 21

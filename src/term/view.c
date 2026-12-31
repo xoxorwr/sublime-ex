@@ -7,8 +7,6 @@
 enum { PAD = 8, TOP = 2, SCROLL_W = 12, MIN_COLS = 10, MIN_ROWS = 2 };
 enum { ON_NOTHING, ON_GRID, ON_SCROLL };
 
-static int inside(rect r, double x, double y) { return x >= r.l && x < r.r && y >= r.t && y < r.b; }
-
 void view_min(double *w, double *h) {
     *w = PAD + SCROLL_W + MIN_COLS * ceil(look.cell_w);
     *h = 2 * TOP + MIN_ROWS * ceil(look.cell_h);

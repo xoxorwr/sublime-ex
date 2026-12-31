@@ -25,12 +25,13 @@ typedef struct {
 } panel;
 static panel panels[MAX_PANELS];
 
-static panel *panel_for(char *editor) {
-    panel *empty = NULL;
-    for (int i = 0; i < MAX_PANELS; i++) {
-        if (panels[i].editor == editor) return &panels[i];
-        if (!panels[i].editor && !empty) empty = &panels[i];
-    }
+static panel *panel_of(char *editor) {
+    for (int i = 0; i < MAX_PANELS; i++) if (panels[i].editor == editor) return &panels[i];
+    return NULL;
+}
+static panel *panel_for(char *editor) { // when drawn: its window, which gives the place back, is known then
+    panel *p = panel_of(editor), *empty = p ? NULL : panel_of(NULL);
+    if (p) return p;
     group *g = empty ? calloc(1, sizeof *g) : NULL;
     if (!g) return NULL;
     *empty = (panel){ .editor = editor, .height = 260, .hot = nowhere, .held = nowhere, .aim = nowhere, .root = g, .g = g };
@@ -124,7 +125,7 @@ static void changed(void *arg) {
 static void new_tab(panel *p, const char *dir) {
     if (p->g->n == MAX_TABS || !look.cell_w) return;
     term *t = term_new(dir, 80, 12, changed, p);
-    if (!t) { ipc_send("error Could not start a shell", 28); return; }
+    if (!t) { ipc_send("error Could not start a shell"); return; }
     add_tab(p, p->g, t);
     if (p->open) group_place(p->root, p->r);
 }
@@ -135,7 +136,7 @@ static double min_height(panel *p) { return fmax(group_min(p->root, 0), MIN_H); 
 static ctl_layout_fn *orig_layout;
 static void editor_layout(void *editor) {
     orig_layout(editor);
-    panel *p = panel_for(editor);
+    panel *p = panel_of(editor);
     char *panes = editor_panes(editor);
     if (!p || !p->open || !is_control(panes)) return;
     rect r = *bounds(panes);
@@ -155,7 +156,6 @@ static rect part(group *g, int what) { // where a thing in its bar is
     return (rect){ x, y + 3, x + 22, y + 25 };
 }
 static int has_close(rect tab) { return tab.r - tab.l >= 60; } // else a click on the tab would close it
-static int inside(rect r, double x, double y) { return x >= r.l && x < r.r && y >= r.t && y < r.b; }
 
 static group *line_at(group *g, double x, double y) {
     if (!g->a) return NULL;
@@ -200,7 +200,6 @@ static void draw_group(panel *p, group *g, void *ctx, const skin *k) {
         text(ctx, f, name, r.l + (has_close(r) ? 12 : 4), floor((r.t + r.b - shape(f, "Ag")->h) / 2), i == g->active ? c->fg : c->dim);
         if (i == g->active) fill(ctx, (rect){ r.l + (has_close(r) ? 8 : 4), r.b - 2, r.r - 4, r.b }, focused ? c->accent : c->border);
         if (has_close(r) && (over || i == g->active)) small_icon(ctx, ICON_CLOSE, part(g, AT_CLOSE + i), hot == AT_CLOSE + i, c);
-        free(name);
     }
     small_icon(ctx, ICON_PLUS, part(g, AT_NEW), hot == AT_NEW, c);
     if (has_hide(p, g)) small_icon(ctx, ICON_DOWN, part(g, AT_HIDE), hot == AT_HIDE, c);
@@ -411,7 +410,7 @@ int panel_event(void *win, event *e) {
     else if (m.button == B_MIDDLE && on_a_tab(at)) close_tab(p, at.g, at.at);
     else if (m.button != B_LEFT) return 1;
     else if (at.at == AT_EDGE || at.at == AT_LINE) p->held = at;
-    else if (at.at == AT_NEW) ipc_send("terminal", 8);
+    else if (at.at == AT_NEW) ipc_send("terminal");
     else if (at.at == AT_HIDE) { set_focus(p, 0); p->open = 0; relayout(p); }
     else if (at.at >= AT_CLOSE && at.at < AT_NEW) close_tab(p, at.g, at.at - AT_CLOSE);
     else if (on_a_tab(at)) { p->held = at; pick(p, at.g, at.at); }
@@ -429,18 +428,16 @@ static void show(char *dir, int always_new) {
         if (p->open) set_focus(p, 1);
         if (was_open) redraw(p); else relayout(p);
     }
-    free(dir);
 }
 static int do_toggle(void *dir) { show(dir, 0); return 0; }
 static int do_new(void *dir) { show(dir, 1); return 0; }
 
 static int do_restyle(void *msg) {
     if (look_set(msg)) terms_restyle();
-    free(msg);
     return 0;
 }
 static int do_docked(void *unused) {
-    free(unused);
+    (void)unused;
     for (int i = 0; i < MAX_PANELS; i++) {
         panel *p = &panels[i];
         if (p->docking && p->focused) p->had_focus = host_focus(p->win);
@@ -448,12 +445,12 @@ static int do_docked(void *unused) {
     }
     return 0;
 }
-static int do_closed(void *id) { tab_closed(atoi(id)); free(id); return 0; }
+static int do_closed(void *id) { tab_closed(atoi(id)); return 0; }
 
 // "K": tabs whose terminals went to the panel are closed. "E id": someone closed that tab. "P dir": toggle. "N dir": another terminal. "T ...": colors and font, see look_set.
 int panel_message(char *m) {
     int (*fn)(void *) = *m == 'P' ? do_toggle : *m == 'N' ? do_new : *m == 'T' ? do_restyle : *m == 'K' ? do_docked : *m == 'E' ? do_closed : NULL;
-    if (fn && m[1]) on_main_thread(fn, strdup(m + 2));
+    if (fn && m[1]) post(fn, m + 2);
     return fn != NULL;
 }
 

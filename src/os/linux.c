@@ -28,12 +28,12 @@ int os_process_dir(int pid, char *out, size_t size) {
 
 int os_process_name(int pid, char *out, size_t size) {
     char path[40];
-    size_t len;
     snprintf(path, sizeof path, "/proc/%d/comm", pid);
-    char *s = file_read(path, &len);
-    if (!s) return 0;
-    snprintf(out, size, "%.*s", (int)strcspn(s, "\n"), s);
-    free(s);
+    FILE *f = fopen(path, "re");
+    if (!f) return 0;
+    if (!fgets(out, size, f)) *out = 0;
+    fclose(f);
+    out[strcspn(out, "\n")] = 0;
     return *out != 0;
 }
 

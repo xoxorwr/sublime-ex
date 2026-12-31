@@ -22,8 +22,7 @@ static tab *tab_of(void *sheet) {
 }
 
 static void tell(const char *what, tab *b, const char *more) {
-    char msg[160];
-    ipc_send(msg, snprintf(msg, sizeof msg, "%s %d %s", what, b->id, more));
+    ipc_send("%s %d %s", what, b->id, more);
 }
 
 static void redraw(tab *b) {
@@ -60,9 +59,8 @@ static int give_up(void *unused) { // no tab came: back into the panel
 int tab_open(void *win, term *t, const char *where) {
     static int ids;
     tab *b = tabs;
-    char msg[160];
     while (b < tabs + MAX_TABS && b->t) b++;
-    if (b == tabs + MAX_TABS || !ipc_send(msg, snprintf(msg, sizeof msg, "detach %d %s", ids + 1, where))) return 0;
+    if (b == tabs + MAX_TABS || !ipc_send("detach %d %s", ids + 1, where)) return 0;
     *b = (tab){ .t = t, .id = ++ids, .win = win, .since = now() };
     t->changed = changed;
     t->panel = b;
@@ -165,8 +163,7 @@ int tab_event(void *win, event *e) {
         held = NULL;
         p = pane_at(win, m.x, m.y);
         for (box = p ? pane_box(p->ctl) : NULL; is_control(box); box = sibling(box)) {
-            rect r = place(box);
-            if (m.x >= r.l && m.x < r.r && m.y >= r.t && m.y < r.b) break;
+            if (inside(place(box), m.x, m.y)) break;
         }
         b = is_control(box) ? tab_of(box_sheet(box)) : NULL;
         if (b && covered(box, m.x, m.y)) b = NULL;
