@@ -2,6 +2,8 @@
 
 The cogwheel tab has every setting of Sublime Text and your packages. Changes apply at once.
 
+![Settings](screenshot-settings.png)
+
 - Search by name or explanation
 - Point at a setting to read about it; click it to keep that open, and to set it back
 - The filter button shows only what you changed
