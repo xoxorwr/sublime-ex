@@ -81,9 +81,13 @@ void mark_layout(void *ctl);
 char *window_editor(void *ctl);    // the control that fills the window this one is in
 char *editor_panes(void *editor); // the control that holds all panes
 void *host_focus(void *win);      // the control that gets the keys
+void focus_take(void *win);       // from the file, for a part of ours: to the status bar, which has no use for it
+int focus_is_ours(void *win);     // whether it is still there
+void focus_return(void *win);     // to the file that had it last
 char *pane_tabs(void *pane);
 rect place(void *ctl); // in the window
 int covered(void *ctl, double x, double y); // is something else on top there (in the window)
+int side_bar_shown(void *win);    // Sublime also hides one with nothing in it
 int is_side_bar(void *box);
 int is_tab(void *ctl);
 int is_tab_close(void *ctl);

@@ -1,4 +1,5 @@
 #include "drag.h"
+#include "keys.h"
 #include "history.h"
 #include "os.h"
 #include "panes.h"
@@ -64,6 +65,7 @@ static int gets_keys(widget *w, void *win) {
 static void focus(widget *w, int i) {
     sidebar_blur();
     panel_blur(w->win);
+    keys_free(w->win);
     if (!gets_keys(w, w->win)) ask(w, "focus");
     w->focus = i;
 }
@@ -204,6 +206,7 @@ static int tries;
 
 static int do_open(void *unused) {
     (void)unused;
+    if (active_win) { sidebar_blur(); panel_blur(active_win); keys_free(active_win); }
     void *sheet = active_win ? view_with_focus(active_win) : NULL;
     if (!sheet) { if (tries-- > 0) after(30, do_open); return 0; } // an overlay is still closing
     widget *w = widget_of(sheet);

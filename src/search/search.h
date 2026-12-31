@@ -87,6 +87,7 @@ void find_keep(void);                 // remember what the fields hold
 int find_browse(int i, int dir);      // through what they held before
 void search_focus(void);
 int search_has_focus(void);
+int search_is_browsing(void); // is it the list of results
 int search_blur(void);    // returns whether it had focus
 
 // search_view.c

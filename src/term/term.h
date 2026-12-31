@@ -115,6 +115,7 @@ int tab_install(void);
 int panel_take(void *win, term *t, int docking); // docking: from a tab, which will be closed. 0: no room
 int panel_show(void *win, term *t); // brings it to the front, or adds it; 0: no room
 int panel_has_focus(void *win);
+int panel_is_docking(void *win); // a tab is closing for it, which moves the focus
 void panel_blur(void *win);
 int panel_landing(void *win, double x, double y, rect *out); // would a terminal dropped here go to the panel
 int panel_event(void *win, event *e); // -1: not ours, else the result

@@ -1,4 +1,5 @@
 #include "search.h"
+#include "keys.h"
 #include "git.h"
 #include "hashes.h"
 #include "os.h"
@@ -108,6 +109,7 @@ static int do_show(void *str) { // with the text to look for, if any
         find_type(F_QUERY, str);
     }
     search_focus();
+    keys_settle(active_win);
     return do_repaint(NULL);
 }
 static int do_restart(void *unused) { find_again(); return do_repaint(unused); }

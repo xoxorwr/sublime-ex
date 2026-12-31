@@ -1,4 +1,5 @@
 #include "search.h"
+#include "keys.h"
 #include "drag.h"
 #include "groups.h"
 #include "ui.h"
@@ -14,7 +15,6 @@ typedef struct {
     char *editor; void *win; // the window's content, and the window
     group *root, *g;         // g: the one last used
     int open, focused;
-    void *had_focus;         // Sublime's own focus since we took it
     int docking;             // the tab a terminal came from is closing, which moves that focus
     double height;
     rect r;                  // in the editor
@@ -59,7 +59,7 @@ static term *current(panel *p) { return front(p->g); }
 static int is_empty(panel *p) { return !p->root->a && !p->root->n; }
 
 static void set_focus(panel *p, int on) {
-    if (on) { sidebar_blur(); p->had_focus = host_focus(p->win); }
+    if (on) sidebar_blur();
     if (p->focused == on) return;
     p->focused = on;
     if (current(p)) term_focus(current(p), on);
@@ -119,6 +119,7 @@ static void changed(void *arg) {
         next = group_next(g);
         for (int i = g->n - 1; i >= 0; i--) if (term_ended(g->tabs[i])) close_tab(p, g, i);
     }
+    keys_free(p->win);
     redraw(p);
 }
 
@@ -233,7 +234,7 @@ static void editor_draw(void *editor, void *ctx) {
 
 static int on_key(panel *p, event *e) {
     key_event k = event_key(e);
-    if ((host_focus(p->win) != p->had_focus && !p->docking) || sidebar_has_focus()) { set_focus(p, 0); return -1; } // the palette, a file, ...
+    if (sidebar_has_focus()) { set_focus(p, 0); return -1; }
     if (!current(p)) return -1;
     if (event_type(e) == EV_KEY && k.pressed && (k.mods & (M_CTRL | M_SHIFT | M_ALT)) == M_CTRL && (k.key == K_PAGE_UP || k.key == K_PAGE_DOWN)) {
         pick(p, p->g, (p->g->active + (k.key == K_PAGE_UP ? p->g->n - 1 : 1)) % p->g->n);
@@ -298,6 +299,11 @@ static void drop_tab(panel *p, spot from) {
         set_focus(p, 0);
         remove_tab(p, from.g, from.at);
     }
+}
+
+int panel_is_docking(void *win) {
+    panel *p = panel_in(win);
+    return p && p->docking;
 }
 
 void panel_blur(void *win) {
@@ -448,6 +454,7 @@ static void show(char *dir, int always_new) {
         if (p->open) set_focus(p, 1);
         if (was_open) redraw(p); else relayout(p);
     }
+    keys_settle(active_win);
 }
 static int do_toggle(void *dir) { show(dir, 0); return 0; }
 static int do_new(void *dir) { show(dir, 1); return 0; }
@@ -460,7 +467,7 @@ static int do_docked(void *unused) {
     (void)unused;
     for (int i = 0; i < MAX_PANELS; i++) {
         panel *p = &panels[i];
-        if (p->docking && p->focused) p->had_focus = host_focus(p->win);
+        if (p->docking) keys_settle(p->win);
         p->docking = 0;
     }
     return 0;

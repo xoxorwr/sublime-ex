@@ -63,6 +63,7 @@ static int list_key(uint32_t key, uint32_t mods) {
 }
 
 int search_has_focus(void) { return find.focus >= 0; }
+int search_is_browsing(void) { return find.focus == F_LIST; }
 
 int search_key(event *e) {
     key_event k = event_key(e);

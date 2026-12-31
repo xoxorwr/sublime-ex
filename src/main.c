@@ -1,5 +1,6 @@
 // UI mod for Sublime Text, loaded into it. Connects the parts to its windows.
 #include "drag.h"
+#include "keys.h"
 #include "os.h"
 #include "panes.h"
 #include "run.h"
@@ -31,11 +32,14 @@ static int on_event(void *win, event *e) {
     if (type == EV_CLOSED && active_win == win) active_win = NULL;
     if (type == EV_CLOSED) panes_forget(win);
     view_watch(e);
+    int input = type == EV_KEY || type == EV_TEXT || type == EV_BUTTON;
+    if (input) keys_check(win);
     int ours = panel_event(win, e);
     if (ours < 0) ours = widget_event(win, e);
     if (ours < 0) ours = tab_event(win, e);
     if (ours < 0) ours = sidebar_event(win, e);
     if (type == EV_CLOSED) run_closed(win);
+    if (input) keys_settle(win); // before Sublime gets it
     return ours >= 0 ? ours : drag_event(win, e);
 }
 

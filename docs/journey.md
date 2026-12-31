@@ -68,7 +68,8 @@ To a new system, also:
 | Control tree | parent +0x30, first child +0x38, last +0x40, next sibling +0x48; every control's slot 0 is 0x681830 |
 | Tab bar | pane +0x130 `sheet_tab_header_control` > scroll area > viewport > tabset > `sheet_tab_control` 0x9355e8 > label, `tab_close_button` 0x948c40 |
 | Root | window slot 12: `title_bar_control`, its +0x40 = `edit_window` 0x929d20 |
-| Side bar | `edit_window` +0x280 = themed_container_control 0x96b880 > scroll area > viewport > tree > row > label |
+| Side bar | `edit_window` +0x280 (hidden: its right edge is at 0) = themed_container_control 0x96b880 > scroll area > viewport > tree > row > label |
+| Focus | 0x663bf4(control, NULL) gives it, telling who lost and got it; the status bar is a child of `edit_window`, 0x936658 |
 | Relayout | 0x47512e(control) marks it; 0x47515a(control, rect) sets bounds |
 
 ## Drag to split (done)
@@ -91,7 +92,6 @@ the main thread. `find.lock` guards what the replace and git threads share.
 Replace: `confirm GEN text`, the plugin's dialog, `Y GEN` + project, then a thread
 takes the results and rewrites files. It skips files that changed since the search
 or have unsaved edits.
-Clicks in the panel must keep keyboard focus there, or keys edit the open file.
 Tests: `make check`, then `search.sh`, `filters.sh`, `select.sh`, `toggles.sh`,
 `stress.sh` (FOLDER=/usr/include), `replace.sh` (set FOLDER;
 replace.sh modifies it). Dialogs in Xephyr need a click: no window manager.
@@ -116,6 +116,15 @@ How Sublime's search works (`src/host/finder.c`):
 - We stop at 5000 matches. Compared with `rg --hidden` on /usr/include: same matches.
 Tried and dropped: ripgrep (not everyone has it), our own engine on PCRE2 (only Linux
 has that in Sublime's process), driving the panel with commands (closes other panels).
+
+## Keys (done)
+When the terminal or a side bar field has the keys, Sublime's focus goes to its status bar,
+which ignores it (`focus_take`), and back to the file after (`focus_return`). So the cursor
+stops, and `save_on_focus_lost` and plugins see it. `keys.c` decides, around every key and
+click: focus moved by Sublime (palette, new file) means our part gives the keys up, except
+in the results list and the Run tab's fields, where previews and the debugger move it. A hidden side bar can't have them.
+The find box is over its file, which keeps the focus.
+Tests: `keys.sh`, `keys_empty.sh`, `keys_windows.sh`.
 
 ## Pitfalls
 - A drop replays the release at the press position, so only start a drag on a tab
@@ -145,8 +154,7 @@ linked in statically. A thread reads the shell; drawing and keys are on the main
 - The panel hooks the layout (43) and draw (29) slots of `edit_window` and shrinks the
   grid of panes (+0x258). Sublime's own panels stay below it, overlays above.
 - Every control has its focused child at +0x58; from the root, that leads to the one that
-  gets keys (`host_focus`). If it changes while the terminal has the keys (palette, find
-  panel), the terminal gives them up.
+  gets keys (`host_focus`). See Keys for who has them.
 - A terminal does not know where it is shown: `changed` and `panel` point to its holder, and
   `view.c` draws it and takes input for both. Dragging only changes the holder.
 - The panel is split by a tree of groups (`groups.c`), each with its own tabs. The leaves

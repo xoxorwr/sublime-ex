@@ -24,6 +24,7 @@ enum {
     AT_LAYER_TINT = 0x13c, AT_LAYER_OPACITY = 0x144, LAYER_SIZE = 0x40, LAYERS = 4, // what the theme paints on it
     RVA_EDIT_WINDOW_VT = 0x929d20, AT_SIDE_BAR = 0x280, AT_PANES = 0x258,
     RVA_EDIT_WINDOW_DRAW = 0x57c940, RVA_EDIT_WINDOW_LAYOUT = 0x57da50,
+    RVA_STATUS_BAR_VT = 0x936658, RVA_SET_FOCUS = 0x663bf4, // void(control *, NULL)
     RVA_THUMB_VT = 0x947e18, // puck_control; draws with RVA_BOX_DRAW
     RVA_TAB_VT = 0x9355e8, RVA_TAB_CLOSE_VT = 0x948c40, // sheet_tab_control, tab_close_button
 

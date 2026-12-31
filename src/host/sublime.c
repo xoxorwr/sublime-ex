@@ -18,7 +18,7 @@ static const struct { uintptr_t vt; int slot; uintptr_t fn; } known[] = {
     { RVA_EDIT_WINDOW_VT, SLOT_CTL_DRAW, RVA_EDIT_WINDOW_DRAW }, { RVA_EDIT_WINDOW_VT, SLOT_LAYOUT, RVA_EDIT_WINDOW_LAYOUT },
     { RVA_THUMB_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW },
     { RVA_BOX_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_HEADING_VT, 0, RVA_CONTROL_SLOT0 },
-    { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
+    { RVA_STATUS_BAR_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
     { RVA_SHEET_BOX_VT, SLOT_LAYOUT, RVA_SHEET_BOX_LAYOUT }, { RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, RVA_SHEET_BOX_DRAW_AFTER }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, RVA_SHEET_TEXT_DRAW },
     { RVA_SHEET_VT, SLOT_SHEET_FREE, RVA_SHEET_FREE },
     { RVA_SEARCH_TASK_VT, SLOT_TASK_RUN, RVA_SEARCH_TASK_RUN }, { RVA_REPLACE_VT, SLOT_SEARCH_RESULT, RVA_REPLACE_RESULT },
@@ -216,6 +216,28 @@ void *host_focus(void *win) {
     char *c = AT(char *, win, AT_WINDOW_ROOT), *in;
     while (is_control(c) && is_control(in = AT(char *, c, AT_FOCUS))) c = in;
     return c;
+}
+static char *editor_in(void *win) {
+    char *c = child(AT(char *, win, AT_WINDOW_ROOT));
+    while (is_control(c) && !is_a(c, RVA_EDIT_WINDOW_VT)) c = sibling(c);
+    return is_control(c) ? c : NULL;
+}
+static char *idle_control(void *win) { // the side bar if there is no status bar
+    char *editor = editor_in(win), *c = editor ? child(editor) : NULL;
+    while (is_control(c) && !is_a(c, RVA_STATUS_BAR_VT)) c = sibling(c);
+    return is_control(c) ? c : editor ? AT(char *, editor, AT_SIDE_BAR) : NULL;
+}
+int side_bar_shown(void *win) { // hidden, it is just left of the window
+    char *editor = editor_in(win), *box = editor ? AT(char *, editor, AT_SIDE_BAR) : NULL;
+    return is_control(box) && bounds(box)->r > 0;
+}
+static void set_focus(void *ctl) { if (is_control(ctl)) FN(void (*)(void *, void *), RVA_SET_FOCUS)(ctl, NULL); }
+void focus_take(void *win) { set_focus(idle_control(win)); }
+int focus_is_ours(void *win) { return host_focus(win) == idle_control(win); }
+void focus_return(void *win) { // every control remembers which one in it had the focus
+    char *editor = editor_in(win), *c = editor ? editor_panes(editor) : NULL, *in;
+    while (is_control(c) && is_control(in = AT(char *, c, AT_FOCUS))) c = in;
+    set_focus(c);
 }
 char *pane_tabs(void *pane) { return AT(char *, pane, AT_PANE_TABS); }
 
