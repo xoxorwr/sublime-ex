@@ -6,10 +6,12 @@ into the editor and back.
 ![Terminal](screenshot-term.png)
 
 ```json
-{ "keys": ["alt+f12"], "command": "stmod_terminal" }
+{ "keys": ["alt+f12"], "command": "stmod_terminal" },
+{ "keys": ["alt+shift+f12"], "command": "stmod_terminal", "args": { "hide": true } }
 ```
 
-Add `"args": { "new": true }` to open another terminal instead.
+The first goes to the terminal and back to the file, the second shows or hides the panel.
+Use `"new": true` to open another terminal.
 
 | Key | |
 |---|---|

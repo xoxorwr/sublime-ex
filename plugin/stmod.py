@@ -338,13 +338,13 @@ class StmodSearchCommand(sublime_plugin.WindowCommand):
 
 
 class StmodTerminalCommand(sublime_plugin.WindowCommand):
-    """Show or hide the terminal; with new, open another one."""
+    """Go to the terminal, or back to the file; with hide, show or hide it; with new, open another one."""
 
-    def run(self, new=False):
+    def run(self, new=False, hide=False):
         send_look()
-        ipc.send(("N " if new else "P ") + folder_of(self.window))
+        ipc.send(("N " if new else "H " if hide else "P ") + folder_of(self.window))
 
-    def is_enabled(self, new=False):
+    def is_enabled(self, **args):
         return loaded()
 
 

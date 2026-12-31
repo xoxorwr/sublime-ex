@@ -177,7 +177,7 @@ linked in statically. A thread reads the shell; drawing and keys are on the main
   layout, let it see the motion events (return -1), or it undoes the drag, forever.
 - Resizes reach the shell at most every 50 ms: bash prints its whole prompt again when a
   second one interrupts its redraw.
-Tests: `test/term*.sh`; bind `` alt+` `` to `stmod_terminal` in OUTDIR's user keymap first.
+Tests: `test/term*.sh`; bind `` alt+` `` to `stmod_terminal` and alt+shift+f12 to it with `hide` in OUTDIR's user keymap first.
 
 ## Find box (done)
 `src/widget/` draws the box and takes its keys; `plugin/lib/finder.py` finds, selects and

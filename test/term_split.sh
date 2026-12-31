@@ -12,6 +12,6 @@ drag 478 450 600 450; run 'stty size'; shot 04-line-moved
 xdotool mousemove 723 333; drag 210 333 700 560 05-below; shot 06-one-column
 run 'echo $x'; drag 210 455 480 200; shot 07-one-in-the-editor
 drag 590 44 200 480 08-back-to-the-left; run 'echo $x'; shot 09-left-again
-xdotool key alt+grave; sleep .6; xdotool key alt+grave; shot 10-hidden-and-shown
+xdotool key alt+shift+F12; sleep .6; xdotool key alt+shift+F12; shot 10-hidden-and-shown
 run exit; shot 11-exit-joins 1.2
 run 'echo $x'; run exit; shot 12-closed 1.2

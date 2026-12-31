@@ -444,20 +444,23 @@ int panel_event(void *win, event *e) {
     return 1;
 }
 
-static void show(char *dir, int always_new) {
+enum { SWITCH, HIDE, NEW };
+static void show(char *dir, int how) {
     panel *p = panel_in(active_win);
-    if (p && p->open && !always_new && (p->focused || is_empty(p))) { set_focus(p, 0); p->open = 0; relayout(p); }
+    if (p && p->open && how == HIDE) { set_focus(p, 0); p->open = 0; relayout(p); }
+    else if (p && p->open && how == SWITCH && p->focused) set_focus(p, 0);
     else if (p) {
         int was_open = p->open;
-        if (always_new || is_empty(p)) new_tab(p, dir);
+        if (how == NEW || is_empty(p)) new_tab(p, dir);
         p->open = !is_empty(p);
         if (p->open) set_focus(p, 1);
         if (was_open) redraw(p); else relayout(p);
     }
     keys_settle(active_win);
 }
-static int do_toggle(void *dir) { show(dir, 0); return 0; }
-static int do_new(void *dir) { show(dir, 1); return 0; }
+static int do_switch(void *dir) { show(dir, SWITCH); return 0; }
+static int do_hide(void *dir) { show(dir, HIDE); return 0; }
+static int do_new(void *dir) { show(dir, NEW); return 0; }
 
 static int do_restyle(void *msg) {
     if (look_set(msg)) terms_restyle();
@@ -474,9 +477,9 @@ static int do_docked(void *unused) {
 }
 static int do_closed(void *id) { tab_closed(atoi(id)); return 0; }
 
-// "K": tabs whose terminals went to the panel are closed. "E id": someone closed that tab. "P dir": toggle. "N dir": another terminal. "T ...": colors and font, see look_set.
+// "K": tabs whose terminals went to the panel are closed. "E id": someone closed that tab. "P dir": from the file to the panel, or back. "H dir": show or hide it. "N dir": another terminal. "T ...": colors and font, see look_set.
 int panel_message(char *m) {
-    int (*fn)(void *) = *m == 'P' ? do_toggle : *m == 'N' ? do_new : *m == 'T' ? do_restyle : *m == 'K' ? do_docked : *m == 'E' ? do_closed : NULL;
+    int (*fn)(void *) = *m == 'P' ? do_switch : *m == 'H' ? do_hide : *m == 'N' ? do_new : *m == 'T' ? do_restyle : *m == 'K' ? do_docked : *m == 'E' ? do_closed : NULL;
     if (fn && m[1]) post(fn, m + 2);
     return fn != NULL;
 }
