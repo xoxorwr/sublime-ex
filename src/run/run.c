@@ -242,6 +242,8 @@ static int on_message(void *arg) {
     return 0;
 }
 
+int run_is_on(void *win) { return win && count(run_in(win), S_BUILDING); }
+
 // "G S json": the targets and breakpoints of a window. "G D what": see run_do.
 // "G H window view text": what is its value. "G V window": its files are saved.
 int run_message(char *m) {

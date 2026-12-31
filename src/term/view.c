@@ -1,6 +1,7 @@
 // A terminal on screen, the same in the panel and in a tab: grid, scrollbar, input.
 #include "palette.h"
 #include "problems.h"
+#include "run.h"
 #include "search.h"
 #include "term.h"
 #include <math.h>
@@ -103,6 +104,16 @@ int view_mouse(term *t, event *e, rect r, double x, double y) {
     return 1;
 }
 
+// Keys that only sometimes do something. Sublime does not ask the plugin about those unless a file has the keys.
+static int sometimes(term *t, uint32_t key, uint32_t mods) {
+    int shift = mods == M_SHIFT;
+    if (key == K_F1 + 7 && (!mods || shift) && !term_mode(t, GHOSTTY_MODE_ALT_SCREEN_SAVE) && problems_any(active_win))
+        return problems_message(shift ? "B -" : "B +");
+    char step[] = "G D stepIn", out[] = "G D stepOut", again[] = "G D restart";
+    char *run = key == K_F1 + 10 && !mods ? step : key == K_F1 + 10 && shift ? out : key == K_F1 + 4 && mods == (M_CTRL | M_SHIFT) ? again : NULL;
+    return run && run_is_on(active_win) && run_message(run);
+}
+
 int view_key(term *t, event *e) {
     key_event k = event_key(e);
     uint32_t mods = k.mods & (M_CTRL | M_SHIFT | M_ALT | M_SUPER);
@@ -110,14 +121,11 @@ int view_key(term *t, event *e) {
         int both = mods == (M_CTRL | M_SHIFT);
         if ((both && k.key == 'v') || (mods == M_SHIFT && k.key == K_INSERT)) { term_paste_clipboard(t); return 1; }
         if ((both && k.key == 'c') || (mods == M_CTRL && k.key == K_INSERT)) { term_copy(t); return 1; }
+        if (sometimes(t, k.key, mods)) return 1;
         // Left to Sublime, for its key bindings.
         if (mods & M_SUPER || (mods & (M_CTRL | M_SHIFT)) == (M_CTRL | M_SHIFT) || (mods && k.key == '`' && mods != M_SHIFT) ||
             (mods & M_CTRL && k.key == K_TAB) || (mods & (M_CTRL | M_ALT) && k.key >= K_F1 && k.key < K_F1 + 15) ||
             k.key == K_F1 + 10 || k.key >= K_MODIFIERS) return -1;
-        if (k.key == K_F1 + 7 && !(mods & ~M_SHIFT) && !term_mode(t, GHOSTTY_MODE_ALT_SCREEN_SAVE) && problems_any(active_win)) {
-            problems_message(mods & M_SHIFT ? "B -" : "B +"); // Sublime does not ask the plugin about F8 unless a file has the keys
-            return 1;
-        }
     }
     int res = term_key(t, e);
     return event_type(e) == EV_KEY && !k.pressed ? -1 : res;

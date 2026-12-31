@@ -235,7 +235,7 @@ Later, maybe: values at line ends, pausing all when one stops, following child p
 - `make check` reads samples of what real compilers print. Tests: `problems.sh`; `test/broken` has the errors.
 - The list goes to the plugin in a file, as it can be longer than a message. The marks move with the text, so the plugin
   knows where a problem is now (`show`).
-- Sublime does not ask plugins about a key's `context` while a terminal has the keys, so `view_key` handles F8 itself.
+- Sublime does not ask plugins about a key's `context` while a terminal has the keys, so `view.c` handles F8 and the debugger's keys itself (`sometimes`).
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

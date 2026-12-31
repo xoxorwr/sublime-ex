@@ -132,4 +132,5 @@ extern typing run_typing;
 void run_type(workspace *w, int what, int watch, const breakpoint *p); // p: for T_CONDITION
 int run_key(event *e); // like search_key
 int run_blur(void);
+int run_is_on(void *win); // whether something runs
 void run_unwatch(workspace *w, int i);
