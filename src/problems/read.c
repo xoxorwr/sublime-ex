@@ -66,6 +66,26 @@ static void enter(reading *r, const char *path) {
     if (k < (int)sizeof *r->dirs) r->ndirs++;
 }
 
+static void detail(const char *text, found_fn *add, void *arg) { add(arg, &(found){ .kind = P_DETAIL, .text = text }); }
+
+// Below the place, Rust draws: "5 | code", "  |   ---  ^^^ why", "  = note: text", "help: text". An empty line ends it.
+static int read_rust(reading *r, const char *s, found_fn *add, void *arg) {
+    const char *t = blanks(s);
+    int code = digit(*t);
+    if (!*t) { r->rust = 0; return 1; }
+    t = blanks(t + strspn(t, "0123456789"));
+    if (starts(s, "help: ")) { r->fix = 1; detail(s, add, arg); return 1; }
+    if (starts(t, "= note: ")) { if (!strstr(t, "on by default")) detail(t + 8, add, arg); return 1; }
+    if (starts(t, "= help: ")) { detail(t + 2, add, arg); return 1; }
+    if (code && *t && strchr("|+~", *t) && r->fix) { r->fix = 0; detail(blanks(t + 1), add, arg); return 1; }
+    if (!code && *t == '|') {
+        t += strspn(t, " |^-+~_");
+        if (*t) detail(t, add, arg);
+        return 1;
+    }
+    return code;
+}
+
 static void read_line(reading *r, found_fn *add, void *arg) {
     char *s = r->line, *at, *c, *rest;
     found f = { .kind = -1 };
@@ -73,6 +93,8 @@ static void read_line(reading *r, found_fn *add, void *arg) {
     if ((at = strstr(s, "Entering directory "))) { enter(r, at + 20); return; }
     if (strstr(s, "Leaving directory ")) { if (r->ndirs) r->ndirs--; return; }
     if (s[0] == '#' && s[1] == ' ') { r->go = 1; return; }
+    if (r->rust && read_rust(r, s, add, arg)) return;
+    if (*s != '\t') r->more = 0;
     const char *t = blanks(s);
     if (*t == '^' && r->since == 2) { add(arg, &(found){ .kind = P_COLUMN, .col = t - s + 1 }); return; }
     if (!strncmp(t, "--> ", 4)) {
@@ -81,9 +103,11 @@ static void read_line(reading *r, found_fn *add, void *arg) {
             f.kind = r->kind;
             f.text = r->text;
             r->since = 0;
+            r->rust = 1;
             add(arg, &f);
         }
         r->kind = -1;
+        r->fix = 0;
         return;
     }
     const char *text = s;
@@ -96,8 +120,8 @@ static void read_line(reading *r, found_fn *add, void *arg) {
         else if (linker) { f.kind = P_ERROR; text = linker; }
         else if (starts(blanks(rest), "*** ")) { f.kind = P_ERROR; text = blanks(rest) + 4; } // make
         else if (!strncmp(rest, "     ", 5) && r->since < 5) { f.kind = P_NOTE; text = blanks(rest); } // D
-        else if (r->go && *rest == ' ') { f.kind = P_ERROR; text = blanks(rest); }
-        if (f.kind < 0 || !*text) continue;
+        else if (r->go && *rest == ' ') { f.kind = *s == '\t' ? P_NOTE : P_ERROR; r->more = 1; text = blanks(rest); }
+        if (f.kind < 0 || !*text || starts(text, "each undeclared identifier is")) continue;
         *c = 0;
         for (int n = strlen(text); n && text[n - 1] == ' '; n--) ((char *)text)[n - 1] = 0;
         f.text = text;
@@ -105,6 +129,7 @@ static void read_line(reading *r, found_fn *add, void *arg) {
         add(arg, &f);
         return;
     }
+    if (r->more) detail(t, add, arg);
 }
 
 void reading_reset(reading *r) { memset(r, 0, sizeof *r); r->kind = -1; r->since = 100; }

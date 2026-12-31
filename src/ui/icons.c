@@ -47,6 +47,7 @@ static const char *const shapes[NICONS] = {
                         "M 9.8 13.8 L 7.8 12.3"),
     [ICON_WARNING] = "M 8 2 L 14.5 13.5 L 1.5 13.5 L 8 2 M 8 6.5 L 8 9.8 D 8 11.8 0.7",
     [ICON_ERROR] = "M 8 3 L 13 8 L 8 13 L 3 8 L 8 3 M 8 4.2 L 11.8 8 L 8 11.8 L 4.2 8 L 8 4.2 M 8 5.4 L 10.6 8 L 8 10.6 L 5.4 8 L 8 5.4 D 8 8 2",
+    [ICON_GO] = "M 3 8.5 L 12.5 8.5 M 9 5 L 12.5 8.5 L 9 12",
     [ICON_DOWN] = "M 3.8 6 L 8 10.2 L 12.2 6",
 };
 

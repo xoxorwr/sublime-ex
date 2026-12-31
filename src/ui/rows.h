@@ -17,5 +17,6 @@ void row_icon(list *l, const row *w, int id, double x, uint32_t c);
 double row_text(list *l, const row *w, const char *s, double x, uint32_t c); // returns where it ends
 void row_end(list *l, row *w, const char *s, uint32_t c); // at the right
 void row_button(list *l, row *w, int icon_id, int id, const char *tip);
+char *row_wrap(list *l, const char **s, double room); // the next words of s that fit, NULL at its end
 void row_note(list *l, const char *s, uint32_t c); // as many rows as it needs
 const char *row_file(const char *path); // without its folders

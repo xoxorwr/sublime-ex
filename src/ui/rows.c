@@ -55,15 +55,21 @@ void row_button(list *l, row *w, int icon_id, int id, const char *tip) {
     w->right -= 24;
 }
 
+char *row_wrap(list *l, const char **s, double room) {
+    const char *from = *s + strspn(*s, " "), *end = NULL;
+    for (const char *p = from; *p;) {
+        p += strspn(p, " ");
+        p += strcspn(p, " ");
+        if (end && ui_width(l->s->font, arena_copy(&scratch, from, p - from)) > room) break;
+        end = p;
+    }
+    *s = end ? end : from;
+    return end ? arena_copy(&scratch, from, end - from) : NULL;
+}
 void row_note(list *l, const char *s, uint32_t c) {
-    char *copy = arena_copy(&scratch, s, strlen(s)), *save, *line = "";
-    for (char *word = strtok_r(copy, " ", &save);; word = strtok_r(NULL, " ", &save)) {
-        char *more = word ? arena_text(&scratch, "%s%s%s", line, *line ? " " : "", word) : NULL;
-        if (more && (!*line || ui_width(l->s->font, more) < l->width - BASE - NAME - ROW_PAD)) { line = more; continue; }
+    for (char *line; (line = row_wrap(l, &s, l->width - BASE - NAME - ROW_PAD));) {
         row w = row_next(l, -1, 0, NULL);
         row_text(l, &w, line, BASE + NAME, c);
-        if (!word) return;
-        line = word;
     }
 }
 

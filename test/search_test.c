@@ -97,6 +97,7 @@ static char heard[4000];
 static void hear(void *arg, const found *f) {
     (void)arg;
     if (f->kind == P_COLUMN) sprintf(heard + strlen(heard), "^%d|", f->col);
+    else if (f->kind == P_DETAIL) sprintf(heard + strlen(heard), "- %s|", f->text);
     else sprintf(heard + strlen(heard), "%c %s %d:%d %s|", "EWN"[f->kind], f->path, f->line, f->col, f->text);
 }
 static void read_as(const char *out, const char *want) {
@@ -119,6 +120,19 @@ static void compilers(void) {
             "E app.d 8:0 no property|^6|N app.d 2:0 did you mean|W app.d 11:8 old|E Makefile 12:0 missing separator.  Stop.|");
     read_as("error[E0308]: mismatched types\n --> src/m.rs:3:18\n  |\nwarning: unused\n  --> m.rs:1:1\nerror: aborting due to 1 previous error\n",
             "E src/m.rs 3:18 mismatched types|W m.rs 1:1 unused|");
+    read_as("error[E0061]: this function takes 2 arguments\n --> a.rs:9:5\n  |\n9 |     hit(1);\n  |     ^^^--- argument #2 is missing\n  |\n"
+            "note: function defined here\n --> a.rs:3:4\n  |\n3 | fn hit(n: i32, m: i32) {}\n  |    ^^^         ------\nhelp: provide the argument\n  |\n"
+            "9 |     hit(1, /* i32 */);\n  |          +++++++++++\n\nwarning: unused variable: `p`\n  --> a.rs:12:8\n   |\n12 | fn eat(p: P) {}\n"
+            "   |        ^ help: prefix it: `_p`\n   |\n   = note: `#[warn(unused)]` on by default\n   = note: other\n\n   | nothing\n",
+            "E a.rs 9:5 this function takes 2 arguments|- argument #2 is missing|N a.rs 3:4 function defined here|- help: provide the argument|"
+            "- hit(1, /* i32 */);|W a.rs 12:8 unused variable: `p`|- help: prefix it: `_p`|- other|");
+    read_as("# m\n./m.go:8:6: f redeclared in this block\n\t./m.go:7:6: other declaration of f\n./m.go:12:4: not enough arguments in call to f\n"
+            "\thave (number)\n\twant (int, string)\nok\n\tnot this\n",
+            "E ./m.go 8:6 f redeclared in this block|N ./m.go 7:6 other declaration of f|E ./m.go 12:4 not enough arguments in call to f|"
+            "- have (number)|- want (int, string)|");
+    read_as("a.zig:7:7: error: no field named 'heath' in struct 'a.P'\n    p.heath = 2;\n      ^~~~~\na.zig:1:11: note: struct declared here\n"
+            "referenced by:\n    main: /usr/lib/zig/std/start.zig:788:64\n",
+            "E a.zig 7:7 no field named 'heath' in struct 'a.P'|^7|N a.zig 1:11 struct declared here|");
     read_as("./m.go:3:2: not Go yet\n# m\n./m.go:4:2: undefined: foo\n", "E ./m.go 4:2 undefined: foo|");
     read_as("/x/m.odin(4:11) Error: Cannot convert \nm.zig:5:5: error: use of x\nsrc/a.ts(3,5): error TS2304: Cannot find\n",
             "E /x/m.odin 4:11 Cannot convert|E m.zig 5:5 use of x|E src/a.ts 3:5 Cannot find|");

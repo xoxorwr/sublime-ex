@@ -108,7 +108,15 @@ static void on_found(void *arg, const found *f) {
         if (follows && !b->all[r->last].col) { b->all[r->last].col = f->col; changed(b); }
         return;
     }
-    if (f->kind == P_NOTE && !follows) return;
+    if ((f->kind == P_NOTE || f->kind == P_DETAIL) && !follows) return;
+    if (f->kind == P_DETAIL) {
+        if (b->n == MAX_PROBLEMS) return;
+        problem p = { .path = b->all[r->last].path, .text = arena_copy(&b->mem, f->text, strlen(f->text)), .kind = P_NOTE, .file = b->all[r->last].file };
+        r->last = b->n;
+        arena_add(&b->mem, b->all, b->n) = p;
+        changed(b);
+        return;
+    }
     if (!full_path(r, f->path, path, sizeof path)) { r->last = -1; return; }
     for (int i = 0; i < b->n && f->kind != P_NOTE; i++) { // headers are read again for each file that includes them
         problem *p = &b->all[i];
@@ -158,8 +166,9 @@ void problems_output(term *t, const char *s, size_t n) {
 }
 
 void problems_go(board *b, int i) {
-    if (i < 0 || i >= b->n) return;
+    if (i < 0 || i >= b->n || !b->all[i].line) return;
     b->chosen = i;
+    while (b->chosen && b->all[b->chosen].kind == P_NOTE) b->chosen--;
     b->reveal = 1;
     b->files[b->all[i].file].folded = 0;
     if (b->untold) tell(NULL);

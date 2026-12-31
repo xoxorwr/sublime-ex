@@ -232,6 +232,8 @@ Later, maybe: values at line ends, pausing all when one stops, following child p
   terminals was tried and dropped, as it has to guess what is a build, and of which project.
 - Only a file that exists counts, looked up from where the build runs and the folders `make` says it enters.
 - D prints no column: it is taken from the `^` two lines below. Rust has the place on the next line, Go no "error".
+- What else is said about a problem follows it in the list as notes, shown while it is chosen. One without a line is only
+  a text (`P_DETAIL`): the words in Rust's drawing and its help, Go's have and want.
 - `make check` reads samples of what real compilers print. Tests: `problems.sh`; `test/broken` has the errors.
 - The list goes to the plugin in a file, as it can be longer than a message. The marks move with the text, so the plugin
   knows where a problem is now (`show`).

@@ -9,7 +9,7 @@
 #include "term.h"
 
 enum { MAX_PROBLEMS = 500 };
-typedef struct { const char *path, *text; int line, col, kind, file; } problem; // notes follow what they are about
+typedef struct { const char *path, *text; int line, col, kind, file; } problem; // notes follow what they are about; line: 0 if it is only a text
 typedef struct { const char *path; int n, folded; } problem_file; // n: without the notes
 
 typedef struct board {
