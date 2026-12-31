@@ -31,9 +31,8 @@ If Sublime Text is not in `/opt/sublime_text`, add `SUBLIME_DIR=/its/folder` to 
 
 ## Use
 
-Quit Sublime Text, then run `sublime-ex`.
-
-F5 debugs. Key bindings for the rest are on their pages.
+Quit Sublime Text, then open **Sublime Text (sublime-ex)** from your applications menu, or run `sublime-ex` in a terminal.
+The usual Sublime Text entry still starts it without the mod.
 
 ## Packaging
 
