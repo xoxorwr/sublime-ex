@@ -5,10 +5,10 @@ LIBDIR ?= $(PREFIX)/lib
 SUBLIME_DIR ?= /opt/sublime_text
 # Set this to use a libghostty-vt you built yourself: lib/libghostty-vt.a, include/ and LICENSE.
 GHOSTTY_DIR ?= build/ghostty
-# core: data and text. ui, search, widget, term: the interface. host: Sublime's binary. os: the system.
-DIRS := core ui search widget term host os
+# core: data and text. ui, search, widget, term, run: the interface. host: Sublime's binary. os: the system.
+DIRS := core ui search widget term run host os
 OS := src/os/posix.c src/os/linux.c
-PORTABLE := src/main.c $(wildcard $(foreach d,core ui search widget term,src/$(d)/*.c))
+PORTABLE := src/main.c $(wildcard $(foreach d,core ui search widget term run,src/$(d)/*.c))
 SRC := $(PORTABLE) $(wildcard src/host/*.c) $(OS)
 OBJ := $(SRC:src/%.c=build/%.o)
 GHOSTTY := $(GHOSTTY_DIR)/lib/libghostty-vt.a
@@ -21,7 +21,7 @@ ifeq ($(GHOSTTY_DIR),build/ghostty)
 $(GHOSTTY): tools/ghostty.sh
 	tools/ghostty.sh
 endif
-build/stmod.sublime-package: tools/package.py $(wildcard plugin/* plugin/lib/*.py) plugin/.python-version
+build/stmod.sublime-package: tools/package.py $(wildcard plugin/* plugin/lib/*.py plugin/icons/*) plugin/.python-version
 	@mkdir -p $(@D)
 	python3 tools/package.py plugin $@
 build/%.o: src/%.c Makefile | $(GHOSTTY)

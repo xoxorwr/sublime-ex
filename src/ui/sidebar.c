@@ -1,9 +1,11 @@
 #include "sidebar.h"
+#include "run.h"
 #include "search.h"
 #include "ui.h"
+#include <math.h>
 
 enum { MAX_BARS = 32 };
-static const char *const mode_names[] = { "Files", "Search" };
+static const char *const mode_names[] = { "Files", "Search", "Run" };
 static sidebar bars[MAX_BARS];
 
 static sidebar *sidebar_of(char *box) {
@@ -77,17 +79,21 @@ static void box_draw(void *box, void *ctx) {
     s->win = cur_win;
     sidebar_style(s, bg);
     if (!s->bold || !s->font) return;
-    double x = 0, width = bounds(box)->r - bounds(box)->l;
-    for (int i = 0; i < 2; i++) {
+    double x = 0, width = bounds(box)->r - bounds(box)->l, names = 0;
+    for (int i = 0; i < MODES; i++) names += shape(s->bold, mode_names[i])->w;
+    double pad = fmax(3, fmin(14, floor((width - names) / 2 / MODES)));
+    for (int i = 0; i < MODES; i++) {
         run *r = shape(s->bold, mode_names[i]);
-        s->tab_w[i] = r->w + 28;
+        s->tab_w[i] = r->w + 2 * pad;
         if (s->hover == i + 1) fill(ctx, (rect){ x, 0, x + s->tab_w[i], STRIP_H - 1 }, s->c.row);
-        text(ctx, s->bold, mode_names[i], x + 14, (STRIP_H - r->h) / 2, s->mode == i ? s->c.fg : s->c.dim);
-        if (s->mode == i) fill(ctx, (rect){ x + 10, STRIP_H - 3, x + s->tab_w[i] - 10, STRIP_H - 1 }, s->c.accent);
+        text(ctx, s->bold, mode_names[i], x + pad, (STRIP_H - r->h) / 2, s->mode == i ? s->c.fg : s->c.dim);
+        if (s->mode == i) fill(ctx, (rect){ x + pad - 3, STRIP_H - 3, x + s->tab_w[i] - pad + 3, STRIP_H - 1 }, s->c.accent);
         x += s->tab_w[i];
     }
+    s->tabs_w = x;
     fill(ctx, (rect){ 0, STRIP_H - 1, width, STRIP_H }, s->c.border);
     if (s->mode == MODE_SEARCH) search_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
+    if (s->mode == MODE_RUN) run_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
 }
 
 static void sidebar_set_mode(sidebar *s, int mode) {
@@ -105,14 +111,14 @@ int sidebar_event(void *win, event *e) {
         sidebar *s = &bars[i];
         if (!s->box || s->win != win) continue;
         if (type == EV_CLOSED) {
-            search_blur();
+            sidebar_blur();
             memset(s, 0, sizeof *s);
             continue;
         }
         char *up = parent(s->box);
         if (!up || bounds(s->box)->r <= 0) continue; // hidden
         if (type == EV_KEY || type == EV_TEXT) {
-            int r = s->mode == MODE_SEARCH ? search_key(e) : -1;
+            int r = s->mode == MODE_SEARCH ? search_key(e) : s->mode == MODE_RUN ? run_key(e) : -1;
             if (r > 0) repaint(win);
             return r;
         }
@@ -120,29 +126,33 @@ int sidebar_event(void *win, event *e) {
         if (type == EV_BUTTON && !m.pressed && pressed == s->box) { pressed = NULL; field_release(); return 1; }
         rect b = *bounds(s->box);
         double x = m.x - bounds(up)->l - b.l, y = m.y - bounds(up)->t - b.t;
-        int search = s->mode == MODE_SEARCH;
+        int search = s->mode == MODE_SEARCH, ours = s->mode != MODE_FILES;
+        ui_state *ui = search ? &search_ui : &run_in(win)->ui;
         // Leave the right edge to Sublime: that is the resize handle.
-        int in = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (search ? b.b - b.t : STRIP_H);
-        int tab = !in || y >= STRIP_H ? 0 : x < s->tab_w[0] ? 1 : x < s->tab_w[0] + s->tab_w[1] ? 2 : 0;
+        int in = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (ours ? b.b - b.t : STRIP_H);
+        int tab = 0;
+        double end = 0;
+        for (int k = 0; k < MODES && in && y < STRIP_H && !tab; k++) if (x < (end += s->tab_w[k])) tab = k + 1;
         if (tab != s->hover) { s->hover = tab; repaint(win); }
-        if (type == EV_MOTION && search && pressed != s->box && ui_move(&search_ui, in ? x : -1, in ? y : -1)) repaint(win);
-        if (type == EV_WHEEL && in && search) {
-            search_wheel(e);
+        if (type == EV_MOTION && ours && pressed != s->box && ui_move(ui, in ? x : -1, in ? y : -1)) repaint(win);
+        if (type == EV_WHEEL && in && ours) {
+            if (search) search_wheel(e); else run_wheel(win, e);
             repaint(win);
             return 1;
         }
         if (type == EV_MOTION && pressed == s->box) {
-            if (search && field_drag(x)) repaint(win);
+            if (ours && field_drag(x)) repaint(win);
             return 1;
         }
         if (type != EV_BUTTON || !m.pressed) continue;
-        if (!in) { if (search_blur()) repaint(win); continue; }
+        if (!in) { if (sidebar_blur()) repaint(win); continue; }
         pressed = s->box;
         if (m.button == 1) {
-            if (tab) { search_blur(); sidebar_set_mode(s, tab - 1); }
+            if (tab) { sidebar_blur(); sidebar_set_mode(s, tab - 1); }
             if (tab - 1 == MODE_SEARCH) search_focus();
             else if (search) search_click(x, y, m.mods);
         }
+        if (s->mode == MODE_RUN && !tab) run_click(win, x, y, m);
         repaint(win);
         return 1;
     }
@@ -171,6 +181,9 @@ void sidebar_show_mode(void *win, int mode) {
     for (int i = 0; i < MAX_BARS; i++)
         if (bars[i].box && bars[i].win == win) sidebar_set_mode(&bars[i], mode);
 }
+
+int sidebar_has_focus(void) { return search_has_focus() || run_typing.what != T_NOTHING; }
+int sidebar_blur(void) { return search_blur() | run_blur(); }
 
 void sidebar_repaint_all(void) {
     for (int i = 0; i < MAX_BARS; i++)

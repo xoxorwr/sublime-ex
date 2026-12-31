@@ -63,6 +63,7 @@ int ctx_transform(void *ctx, double out[4]); // x, y, scale x, scale y
 const char *ctx_name(void *ctx);
 enum { CURSOR_OWN, CURSOR_ROW_RESIZE, CURSOR_COL_RESIZE, CURSOR_ARROW, CURSOR_TEXT };
 void host_cursor(void *win, int cursor); // OWN: the one Sublime had set
+int window_has_focus(void *win);
 void repaint(void *win);
 void repaint_area(void *win, rect r); // in the window
 

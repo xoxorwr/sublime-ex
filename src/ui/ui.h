@@ -13,8 +13,9 @@ char *ui_shorten(void *font, const char *s, double w); // with an ellipsis; in s
 void ui_fit(void *font, const char *s, double w, char *out); // same, into out, which has 4 bytes more than s
 
 // Areas are registered while drawing; the latest one is on top. Each panel has its own set.
+enum { UI_AREAS = 256 };
 typedef struct {
-    struct { rect r; int id; const char *tip; } areas[128];
+    struct { rect r; int id; const char *tip; } areas[UI_AREAS];
     int n, hot;            // hot: area under the mouse, or -1
     double mx, my, since;  // mouse
     void (*repaint)(void);

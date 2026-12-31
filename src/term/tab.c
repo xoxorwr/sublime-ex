@@ -86,7 +86,7 @@ static tab *bind(char *box) {
 
 static int focused(tab *b, void *win) {
     char *c = host_focus(win);
-    return is_sheet_text(c) && box_sheet(text_box(c)) == b->sheet && !panel_has_focus(win) && !search_has_focus();
+    return is_sheet_text(c) && box_sheet(text_box(c)) == b->sheet && !panel_has_focus(win) && !sidebar_has_focus();
 }
 
 // Only the text control is left visible, over the whole box.

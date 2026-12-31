@@ -69,7 +69,7 @@ static int top(ui_state *u, double x, double y) {
 void ui_begin(ui_state *u) { cur = u; u->n = 0; }
 
 void ui_area(rect r, int id, const char *tip) {
-    if (cur->n == 128) return;
+    if (cur->n == UI_AREAS) return;
     cur->areas[cur->n].r = r;
     cur->areas[cur->n].id = id;
     cur->areas[cur->n++].tip = tip;

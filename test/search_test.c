@@ -2,6 +2,7 @@
 #include "filters.h"
 #include "git.h"
 #include "hashes.h"
+#include "json.h"
 #include "keep_case.h"
 #include "search.h"
 #include "str.h"
@@ -72,6 +73,22 @@ static void arenas(void) {
     arena_free(&h.mem);
 }
 
+static void jsons(void) {
+    json *j = json_read(&mem, " {\"a\": [1, -2.5e1, true, null, {}], \"t\":\"q\\\"\\n\\u00e9\\ud83d\\ude00\\u0000\", \"o\" : {\"k\":\"v\", \"n\": 7} } ");
+    json *l = json_get(j, "a")->first;
+    assert(l->number == 1 && l->next->number == -25 && l->next->next->type == J_BOOL && l->next->next->next->next->type == J_OBJECT);
+    assert(!strcmp(json_text(j, "t"), "q\"\né😀\xef\xbf\xbd") && !strcmp(json_text(json_get(j, "o"), "k"), "v"));
+    assert(json_get(j, "o")->raw_len == 17 && json_number(json_get(j, "o"), "n", 0) == 7 && json_number(json_get(j, "none"), "n", 3) == 3 && !*json_text(j, "a"));
+    static const char *const bad[] = { "", "{", "[1", "[1 2]", "{\"a\"}", "{\"a\":}", "\"x", "\"\\", "\"\\u12\"", "tru", "1 2", "[,]", "{\"a\":1,}", "-" };
+    for (int i = 0; i < 13; i++) if (json_read(&mem, bad[i])) { fprintf(stderr, "read: %s\n", bad[i]); abort(); }
+    char deep[200];
+    memset(deep, '[', 199); deep[199] = 0;
+    assert(!json_read(&mem, deep));
+    const char *odd = "a\"\\\n\x01é";
+    json *back = json_read(&mem, json_quote(&mem, odd));
+    assert(back && !strcmp(back->text, odd));
+}
+
 static void type(const char *s) { find.f[F_REPLACE] = (field){ 0 }; find_type(F_REPLACE, s); }
 
 int main(void) {
@@ -133,6 +150,7 @@ int main(void) {
     assert(!apply("\"é x\tx\r\nb\nxx", &r, with) && !apply("\"é x\tx\rb\nb\nx", &r, with) && !apply("\"é x\tx\r\n", &r, with));
     char *some[] = { NULL, "B", NULL }; // leave the first and last match alone
     assert(!strcmp(apply("\"é x\tx\r\nb\nx", &r, some), "\"é x\tB\r\nb\nx"));
+    jsons();
     arena_free(&mem);
     arena_free(&one.mem); arena_free(&two.mem); arena_free(&both.mem);
     results_free(&r);

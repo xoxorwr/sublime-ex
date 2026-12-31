@@ -18,6 +18,8 @@ static void on_clipboard(GhosttyTerminal vt, void *t, const GhosttyClipboardWrit
 static GhosttyColorRgb rgb(uint32_t c) { return (GhosttyColorRgb){ c, c >> 8, c >> 16 }; }
 
 static term *all;
+static int waiting;
+static int tell_sizes(void *unused);
 
 static void restyle(term *t) {
     GhosttyColorRgb fg = rgb(look.fg), bg = rgb(look.bg), cursor = rgb(look.cursor), all[256];
@@ -33,7 +35,7 @@ void terms_restyle(void) {
     for (term *t = all; t; t = t->next) {
         restyle(t);
         t->cols = 0; // its cells may have another size
-        t->changed(t->panel);
+        if (t->changed) t->changed(t->panel);
     }
 }
 
@@ -43,7 +45,7 @@ static int update_names(void *unused) {
     naming = 0;
     for (term *t = all; t; t = t->next) {
         char name[sizeof t->name];
-        if (pty_name(t->shell, name, sizeof name) && strcmp(name, t->name)) { strcpy(t->name, name); t->renamed = 1; }
+        if (!t->owner && pty_name(t->shell, name, sizeof name) && strcmp(name, t->name)) { strcpy(t->name, name); t->renamed = 1; }
     }
     for (term *t = all; t;) { // `changed` may close some
         if (!t->renamed) { t = t->next; continue; }
@@ -90,11 +92,17 @@ static int take(void *arg) { // main thread: show what came in
         if (ended) destroy(t); // the shell's last call was this one
         return 0;
     }
-    if (n) ghostty_terminal_vt_write(t->vt, (const uint8_t *)s, n);
+    static const char clear[] = "\x1b[H\x1b[2J\x1b[3J";
+    int skip = n && t->keep && n >= sizeof clear - 1 && !memcmp(s, clear, sizeof clear - 1) ? sizeof clear - 1 : 0;
+    if (n) { t->keep = 0; ghostty_terminal_vt_write(t->vt, (const uint8_t *)s + skip, n - skip); }
     free(s);
     if (!naming) after(200, update_names);
     naming = 1;
-    t->changed(t->panel);
+    if (t->owner && ended && !t->told) {
+        t->told = 1;
+        t->over(t->owner, 0);
+    }
+    if (t->changed) t->changed(t->panel);
     return 0;
 }
 
@@ -114,13 +122,14 @@ static void on_output(void *arg, const char *s, size_t n) { // the shell's threa
 }
 
 int term_ended(term *t) {
+    if (t->owner) return 0;
     pthread_mutex_lock(&t->lock);
     int ended = t->ended && !t->in_len;
     pthread_mutex_unlock(&t->lock);
     return ended;
 }
 
-term *term_new(const char *dir, int cols, int rows, void (*changed)(void *), void *panel) {
+static term *make(int cols, int rows, void (*changed)(void *), void *panel) {
     term *t = calloc(1, sizeof *t);
     size_t lines = 10000, bytes = 64 << 20;
     t->cols = cols;
@@ -146,15 +155,50 @@ term *term_new(const char *dir, int cols, int rows, void (*changed)(void *), voi
     set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &lines);
     set(t, GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_BYTES, &bytes);
     restyle(t);
-    t->shell = pty_start(dir, cols, rows, on_output, t);
-    if (!t->shell) { destroy(t); return NULL; }
+    return t;
+}
+static term *add(term *t) {
     t->next = all;
     all = t;
-    term_resize(t, cols, rows);
+    term_resize(t, t->cols, t->rows_n);
     return t;
 }
 
+term *term_new(const char *dir, int cols, int rows, void (*changed)(void *), void *panel) {
+    term *t = make(cols, rows, changed, panel);
+    t->shell = pty_start(NULL, NULL, dir, cols, rows, on_output, t);
+    if (!t->shell) { destroy(t); return NULL; }
+    return add(t);
+}
+
+term *term_for(const char *name, void (*over)(void *, int), void *owner) {
+    term *t = make(80, 12, NULL, NULL);
+    snprintf(t->name, sizeof t->name, "%s", name);
+    t->over = over;
+    t->owner = owner;
+    t->ended = t->told = 1;
+    return add(t);
+}
+
+int term_run(term *t, char *const *argv, char *const *env, const char *dir) {
+    if (t->shell) pty_close(t->shell);
+    t->ended = t->told = 0;
+    t->shell = pty_start(argv, env, dir, t->cols, t->rows_n, on_output, t);
+    if (!t->shell) { t->ended = t->told = 1; return 0; }
+    t->untold = 1; // the size of its cells
+    if (!waiting) tell_sizes(NULL);
+    return 1;
+}
+void term_stop(term *t) { if (t->shell && !t->told) pty_stop(t->shell); }
+
+void term_print(term *t, const char *s) {
+    ghostty_terminal_vt_write(t->vt, (const uint8_t *)s, strlen(s));
+    if (t->changed) t->changed(t->panel);
+}
+
 void term_close(term *t) {
+    if (t->owner) t->over(t->owner, 1);
+    t->owner = NULL;
     term **at = &all;
     while (*at != t) at = &(*at)->next;
     *at = t->next;
@@ -165,20 +209,19 @@ void term_close(term *t) {
     int last = t->ended && !t->scheduled;
     pthread_cond_signal(&t->taken);
     pthread_mutex_unlock(&t->lock);
-    pty_close(t->shell);
+    if (t->shell) pty_close(t->shell);
     if (last) destroy(t);
 }
 
 // Shells hear of a new size at most every 50 ms: when a second one comes while bash
 // redraws its prompt, it prints the prompt again.
-static int waiting;
 static int tell_sizes(void *unused) {
     (void)unused;
     waiting = 0;
     for (term *t = all; t; t = t->next) {
         if (!t->untold) continue;
         t->untold = 0;
-        pty_resize(t->shell, t->cols, t->rows_n, t->cols * look.cell_w, t->rows_n * look.cell_h);
+        if (t->shell) pty_resize(t->shell, t->cols, t->rows_n, t->cols * look.cell_w, t->rows_n * look.cell_h);
         if (!waiting) after(50, tell_sizes);
         waiting = 1;
     }
@@ -197,7 +240,7 @@ void term_resize(term *t, int cols, int rows) {
     if (!waiting) tell_sizes(NULL);
 }
 
-void term_send(term *t, const char *s, size_t n) { if (t->shell && n) pty_write(t->shell, s, n); }
+void term_send(term *t, const char *s, size_t n) { if (t->shell && n && !t->told) pty_write(t->shell, s, n); }
 
 int term_mode(term *t, GhosttyMode mode) {
     GhosttyTerminalModeConfig c = { .mode = mode };

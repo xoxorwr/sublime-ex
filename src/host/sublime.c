@@ -177,6 +177,7 @@ static void *native(void *win) {
     void *platform = AT(void *, win, AT_WINDOW_PLATFORM);
     return platform ? AT(void *, platform, AT_PLATFORM_NATIVE) : NULL;
 }
+int window_has_focus(void *win) { return native(win) && os_has_focus(native(win)); }
 void repaint(void *win) { if (native(win)) os_redraw(native(win)); }
 void host_cursor(void *win, int cursor) {
     static const char *const names[] = { NULL, "row-resize", "col-resize", "default", "text" };

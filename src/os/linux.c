@@ -80,6 +80,13 @@ void after(int ms, int (*fn)(void *)) {
     if (timeout_add) timeout_add(ms, fn, NULL);
 }
 
+int os_has_focus(void *widget) {
+    static int (*active)(void *);
+    static void *(*top)(void *);
+    if (!active) { *(void **)&top = gtk("gtk_widget_get_toplevel"); *(void **)&active = gtk("gtk_window_is_active"); }
+    return top && active && top(widget) && active(top(widget));
+}
+
 void os_redraw(void *widget) {
     static void (*queue_draw)(void *);
     if (!queue_draw) *(void **)&queue_draw = gtk("gtk_widget_queue_draw");

@@ -58,11 +58,11 @@ static void *view_with_focus(void *win) { // its sheet
 
 // The keys go to the view it is over, and nothing else of ours has them.
 static int gets_keys(widget *w, void *win) {
-    return view_with_focus(win) == w->sheet && !panel_has_focus(win) && !search_has_focus();
+    return view_with_focus(win) == w->sheet && !panel_has_focus(win) && !sidebar_has_focus();
 }
 
 static void focus(widget *w, int i) {
-    search_blur();
+    sidebar_blur();
     panel_blur(w->win);
     if (!gets_keys(w, w->win)) ask(w, "focus");
     w->focus = i;

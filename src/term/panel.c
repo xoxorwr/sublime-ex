@@ -59,7 +59,7 @@ static term *current(panel *p) { return front(p->g); }
 static int is_empty(panel *p) { return !p->root->a && !p->root->n; }
 
 static void set_focus(panel *p, int on) {
-    if (on) { search_blur(); p->had_focus = host_focus(p->win); }
+    if (on) { sidebar_blur(); p->had_focus = host_focus(p->win); }
     if (p->focused == on) return;
     p->focused = on;
     if (current(p)) term_focus(current(p), on);
@@ -195,9 +195,11 @@ static void draw_group(panel *p, group *g, void *ctx, const skin *k) {
     for (int i = 0; i < g->n && f; i++) {
         rect r = part(g, i);
         int over = hot == i || hot == AT_CLOSE + i;
-        char *name = ui_shorten(f, g->tabs[i]->name, r.r - r.l - (has_close(r) ? 38 : 8));
+        double x = r.l + (has_close(r) ? 12 : 4), dot = g->tabs[i]->dot ? 14 : 0;
+        char *name = ui_shorten(f, g->tabs[i]->name, r.r - x - (has_close(r) ? 26 : 4) - dot);
         if (over && i != g->active) fill(ctx, r, c->hover);
-        text(ctx, f, name, r.l + (has_close(r) ? 12 : 4), floor((r.t + r.b - shape(f, "Ag")->h) / 2), i == g->active ? c->fg : c->dim);
+        if (dot) icon(ctx, ICON_DOT, x - 4, (r.t + r.b - ICON_SIZE) / 2, g->tabs[i]->dot_color);
+        text(ctx, f, name, x + dot, floor((r.t + r.b - shape(f, "Ag")->h) / 2), i == g->active ? c->fg : c->dim);
         if (i == g->active) fill(ctx, (rect){ r.l + (has_close(r) ? 8 : 4), r.b - 2, r.r - 4, r.b }, focused ? c->accent : c->border);
         if (has_close(r) && (over || i == g->active)) small_icon(ctx, ICON_CLOSE, part(g, AT_CLOSE + i), hot == AT_CLOSE + i, c);
     }
@@ -231,7 +233,7 @@ static void editor_draw(void *editor, void *ctx) {
 
 static int on_key(panel *p, event *e) {
     key_event k = event_key(e);
-    if ((host_focus(p->win) != p->had_focus && !p->docking) || search_has_focus()) { set_focus(p, 0); return -1; } // the palette, a file, ...
+    if ((host_focus(p->win) != p->had_focus && !p->docking) || sidebar_has_focus()) { set_focus(p, 0); return -1; } // the palette, a file, ...
     if (!current(p)) return -1;
     if (event_type(e) == EV_KEY && k.pressed && (k.mods & (M_CTRL | M_SHIFT | M_ALT)) == M_CTRL && (k.key == K_PAGE_UP || k.key == K_PAGE_DOWN)) {
         pick(p, p->g, (p->g->active + (k.key == K_PAGE_UP ? p->g->n - 1 : 1)) % p->g->n);
@@ -320,6 +322,24 @@ int panel_take(void *win, term *t, int docking) {
     p->docking |= docking;
     set_focus(p, 1);
     relayout(p);
+    return 1;
+}
+
+int panel_show(void *win, term *t) {
+    panel *p = panel_in(win);
+    for (int i = 0; t->changed && i < MAX_PANELS; i++) {
+        if (!panels[i].editor) continue;
+        for (group *g = group_first(panels[i].root); g; g = group_next(g))
+            for (int k = 0; k < g->n; k++) if (g->tabs[k] == t) { p = &panels[i]; pick(p, g, k); goto shown; }
+    }
+    if (t->changed) return 1; // in a tab of the editor
+    if (!p || p->g->n == MAX_TABS || !look.cell_w) return 0;
+    t->changed = changed;
+    t->panel = p;
+    add_tab(p, p->g, t);
+    if (p->open) group_place(p->root, p->r);
+shown:
+    if (!p->open) { p->open = 1; relayout(p); }
     return 1;
 }
 

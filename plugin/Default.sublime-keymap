@@ -9,5 +9,12 @@
         { "key": "popup_visible", "operand": false },
         { "key": "overlay_visible", "operand": false },
         { "key": "panel_visible", "operand": false }
-    ] }
+    ] },
+    { "keys": ["f5"], "command": "stmod_run" },
+    // Only while something runs.
+    { "keys": ["f10"], "command": "stmod_run", "args": { "what": "next" }, "context": [{ "key": "stmod_running" }] },
+    { "keys": ["f11"], "command": "stmod_run", "args": { "what": "stepIn" }, "context": [{ "key": "stmod_running" }] },
+    { "keys": ["shift+f11"], "command": "stmod_run", "args": { "what": "stepOut" }, "context": [{ "key": "stmod_running" }] },
+    { "keys": ["shift+f5"], "command": "stmod_run", "args": { "what": "stop" }, "context": [{ "key": "stmod_running" }] },
+    { "keys": ["ctrl+shift+f5"], "command": "stmod_run", "args": { "what": "restart" }, "context": [{ "key": "stmod_running" }] }
 ]

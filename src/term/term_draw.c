@@ -30,7 +30,7 @@ int look_set(const char *msg) {
     int dark = contrast(look.bg, 0xffffffff) > contrast(look.bg, 0xff000000);
     look.ansi[0] = dark ? mix(look.bg, 0xff000000, 0.5) : 0xff000000;
     look.ansi[7] = dark ? look.fg : mix(look.bg, 0xff000000, 0.15);
-    look.ansi[8] = mix(look.bg, look.fg, 0.45);
+    look.ansi[8] = readable(mix(look.bg, look.fg, 0.45), look.bg, 4);
     look.ansi[15] = dark ? mix(look.fg, 0xffffffff, 0.5) : 0xffffffff;
     for (int i = 1; i < 7; i++) {
         look.ansi[i] = from_hex(c[i + 2]);
@@ -127,6 +127,8 @@ static cell_look look_of(term *t, const GhosttyRenderStateColors *c, int selecte
     if (styled) {
         GhosttyStyle st = GHOSTTY_INIT_SIZED(GhosttyStyle);
         ghostty_render_state_row_cells_get(x, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE, &st);
+        if (st.bold && st.fg_color.tag == GHOSTTY_STYLE_COLOR_PALETTE && st.fg_color.value.palette < 8) // bold black is how many print grey
+            l.fg = pack(c->palette[st.fg_color.value.palette + 8]);
         if (st.inverse) { uint32_t f = l.fg; l.fg = l.bg; l.bg = f; }
         if (st.faint) l.fg = mix(l.fg, l.bg, 0.45);
     }

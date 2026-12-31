@@ -3,18 +3,20 @@
 #include "palette.h"
 #include "sublime.h"
 
-enum { STRIP_H = 34, MODE_FILES = 0, MODE_SEARCH = 1 };
+enum { STRIP_H = 34, MODE_FILES = 0, MODE_SEARCH = 1, MODE_RUN = 2, MODES };
 typedef struct {
     char *box, *win;
     union { skin k; struct { void *font; palette c; }; }; // font of tree entries
     void *bold;        // and of headings
     uint32_t bg, heading, entry; // as painted by the theme
     int mode, hover;   // hover is a tab index + 1
-    double tab_w[2];
+    double tab_w[MODES], tabs_w; // each, and all
 } sidebar;
 
 int sidebar_event(void *win, event *e); // -1: not ours, else the result
 skin ui_skin(void *win, char *editor); // font and colors for all our parts: those of the side bar
 void sidebar_show_mode(void *win, int mode);
 void sidebar_repaint_all(void);
+int sidebar_has_focus(void); // do keys go to a field of ours
+int sidebar_blur(void);      // returns whether they did
 int sidebar_install(void);

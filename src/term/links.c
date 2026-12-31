@@ -16,7 +16,7 @@ static int open_path(term *t, char *s) {
         at[0] = atoi(s + i);
         s[n = i - 1] = 0;
     }
-    pty_dir(t->shell, dir, sizeof dir);
+    if (t->shell) pty_dir(t->shell, dir, sizeof dir);
     const char *home = getenv("HOME");
     const char *tries[] = { s, (*s == 'a' || *s == 'b') && s[1] == '/' ? s + 2 : NULL }; // git's a/ and b/
     for (int i = 0; i < 2 && tries[i] && *tries[i]; i++) {

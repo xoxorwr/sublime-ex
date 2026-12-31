@@ -51,7 +51,7 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     pthread_mutex_lock(&find.lock);
     if (find.dirty) rows_build();
     ui_begin(&search_ui);
-    if (s->tab_w[0] + s->tab_w[1] + 4 * 24 + PAD < width) actions(ctx, s, right + 4, 6); // next to the tabs
+    if (s->tabs_w + 4 * 24 + PAD < width) actions(ctx, s, right + 4, 6); // next to the tabs
     else { actions(ctx, s, right + 4, y - 4); y += 24; }
 
     rect chevron = { 3, y, INDENT - 3, y + (find.replacing ? 2 * BOX_H + 4 : BOX_H) };

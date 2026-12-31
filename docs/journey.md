@@ -18,6 +18,7 @@ split with a drop preview.
 | `src/ui/` | tab strip, panes, drag to split, widgets, icons, palette |
 | `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters |
 | `src/term/` | the terminal: session, drawing, input, links; shown by the panel (`panel.c`) or a Sublime tab (`tab.c`) |
+| `src/run/` | the Run tab: sessions, debuggers, panel |
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
@@ -180,6 +181,38 @@ answer is `S ID total at drop within`. `V ID f|r|c` opens (over the focused view
 - After an edit the matches are `stale` until the next search; do not use their positions.
 - A match under the box: scroll it out, or at the top of the file move the box (`drop`).
 Tests: `test/find*.sh`; bind ctrl+f and ctrl+h as in `find.md` in OUTDIR's user keymap.
+
+## Run tab
+`src/run/` keeps the sessions, talks to debuggers and draws; `plugin/lib/runner.py` reads the targets, owns the
+breakpoints (as regions, so they move with the text) and marks lines. We speak DAP (Debug Adapter Protocol, JSON over
+a pipe) to a debugger program, so languages and systems are its concern. The plugin writes the whole `launch` request.
+
+- Each session has its own debugger process, connection, terminal and arenas; what belongs to one stop is in
+  `session.stop`, and replies are tagged with the number of the stop so that late ones are dropped.
+- A session lives as long as its terminal tab: an ended one is hidden, and used again for the same target.
+- Each window has a `workspace`: project, breakpoints, sessions, watches. Breakpoints are kept per project folder.
+  The plugin sends its window id; `numbered` ties it to the window with the focus, as the API has no handle for it.
+- Choosing a session moves buttons, variables, terminal and editor. One that stops is chosen only if the current one is
+  not paused; else it is only marked.
+- Clickable things point into sessions, so `run_changed` forgets them on every change until the next drawing.
+
+lldb-dap 23.1:
+- Start it by its full path: for `"console": "integratedTerminal"` it sends us `runInTerminal`, whose `args` run that
+  same path. We run them in the terminal and answer with the `processId`.
+- Order: `initialize`, `launch` (answered late), the event `initialized`, `setBreakpoints` per file, `configurationDone`.
+- It clears the terminal before the program starts; `term.keep` leaves that out, as it would hide compiler warnings.
+- With `DEBUGINFOD_URLS` set it downloads symbols of system libraries first, for minutes: we unset it.
+- It needs a session of its own and default signals, and must not inherit Sublime's open files.
+
+lldb has no names for D functions: `customFrameFormat` gets us the raw ones, and `dlang.c` reads them (checked against `c++filt -s dlang`).
+
+Before a start the hook asks the plugin to save (`saving`, answered by `G V`), so that builds and breakpoints fit the text.
+
+gdb reads the program only after `configurationDone`, and complains about each breakpoint before, so we also pass it as an argument.
+It runs the program itself and sends its output as events, so the program has no terminal.
+
+`STMOD_TEST_DAP=1` logs all messages. Tests: `test/run*.sh`; each says what its FOLDER needs.
+Later, maybe: values at line ends, pausing all when one stops, following child processes.
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

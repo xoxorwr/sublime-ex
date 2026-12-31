@@ -1,0 +1,9 @@
+{
+    "folders": [{ "path": "." }],
+    "run":
+    [
+        { "name": "server", "build": "cc -g -o server server.c", "cmd": "./server --port 4000" },
+        { "name": "client", "build": "cc -g -o client client.c", "cmd": "./client localhost" },
+        { "name": "both", "start": ["server", "client"] }
+    ]
+}

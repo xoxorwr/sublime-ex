@@ -6,7 +6,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import finder, ipc, panes, terminals
+from .lib import finder, ipc, panes, runner, terminals
 
 
 def project(window):
@@ -106,6 +106,17 @@ def handle(msg):
         terminals.close(int(rest))
         if kind == "dock":
             sublime.set_timeout(lambda: ipc.send("K "), 50)  # its pane may close too
+    elif kind == "marks":
+        runner.marks(rest)
+    elif kind == "point":
+        what, line, path = rest.split(" ", 2)
+        runner.point(what, int(line), path)
+    elif kind == "hover":
+        runner.answer(rest)
+    elif kind == "saving":
+        runner.save(int(rest))
+    elif kind == "targets":
+        runner.edit_targets(window)
     elif kind == "url":
         webbrowser.open(rest)
     elif kind == "open":
@@ -168,9 +179,11 @@ def send_look():
 class StmodColors(sublime_plugin.EventListener):
     def on_activated(self, view):
         refresh_colors()  # the system may have switched between light and dark
+        runner.send()
 
     def on_load(self, view):
         send_colors(view)
+        runner.decorate(view)
 
 
 class StmodPanes(sublime_plugin.EventListener):
@@ -198,6 +211,43 @@ class StmodFindEvents(sublime_plugin.EventListener):
     def on_query_context(self, view, key, operator, operand, match_all):
         if key == "stmod_find_open":
             return finder.is_open(view) == (operand if operator == sublime.OP_EQUAL else not operand)
+
+
+class StmodRunEvents(sublime_plugin.EventListener):
+    def on_hover(self, view, point, zone):
+        if zone == sublime.HOVER_TEXT:
+            runner.hover(view, point)
+
+    def on_modified(self, view):
+        runner.modified(view)
+
+    def on_post_save(self, view):
+        if view.file_name().endswith(".sublime-project"):
+            runner.send()
+
+    def on_text_command(self, view, name, args):
+        event = (args or {}).get("event")
+        if name != "drag_select" or not event or set(args) != {"event"} or not loaded():
+            return None
+        line = runner.gutter_line(view, event)
+        if line is None:
+            return None
+        runner.toggle(view, line)
+        return "stmod_nothing"
+
+    def on_query_context(self, view, key, operator, operand, match_all):
+        if key == "stmod_running":
+            return runner.running() == (operand if operator == sublime.OP_EQUAL else not operand)
+
+
+class StmodNothingCommand(sublime_plugin.TextCommand):
+    def run(self, edit, **args):
+        pass
+
+
+class StmodInsertTargetCommand(sublime_plugin.TextCommand):
+    def run(self, edit, empty):
+        runner.insert_target(self.view, edit, empty)
 
 
 class StmodFindApplyCommand(sublime_plugin.TextCommand):
@@ -263,6 +313,28 @@ class StmodTerminalCommand(sublime_plugin.WindowCommand):
         return loaded()
 
 
+class StmodRunCommand(sublime_plugin.WindowCommand):
+    """what: continue (starts the last target if nothing runs), next, stepIn, stepOut, restart or stop."""
+
+    def run(self, what="continue"):
+        runner.send(self.window)
+        send_look()
+        ipc.send("G D " + what)
+
+    def is_enabled(self, what="continue"):
+        return loaded() and (runner.running() or what == "continue")
+
+
+class StmodBreakpointCommand(sublime_plugin.TextCommand):
+    """Adds a breakpoint at the caret, or removes the one there."""
+
+    def run(self, edit):
+        runner.toggle(self.view, self.view.rowcol(self.view.sel()[0].b)[0] + 1)
+
+    def is_enabled(self):
+        return loaded() and bool(self.view.file_name()) and len(self.view.sel()) > 0
+
+
 def refresh_colors():
     window = sublime.active_window()
     send_colors(window.active_view() if window else None)
@@ -277,6 +349,8 @@ def plugin_loaded():
         prefs.clear_on_change("stmod_" + key)
         prefs.add_on_change("stmod_" + key, lambda: sublime.set_timeout(refresh_colors, 200))
     refresh_colors()
+    runner.load()
+    runner.send()
 
 
 def plugin_unloaded():

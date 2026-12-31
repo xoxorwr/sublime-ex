@@ -41,17 +41,26 @@ struct term {
     uint32_t last_key;
     int hot, held; double grab; // see view.c
     char name[64]; int renamed; // program in front
+    // For a program of the Run tab, which stays when it ends; NULL for a shell.
+    void (*over)(void *owner, int gone); void *owner; // it ended, or the terminal is gone
+    int keep; // lldb-dap clears the screen before it starts a program: leave that out
+    int dot; uint32_t dot_color; // shown on its tab
     void (*changed)(void *panel); // the panel or the tab that shows it now
     void *panel;
     pthread_mutex_t lock; pthread_cond_t taken; // guard the rest
     char *in; size_t in_len, in_cap; // output not shown yet
-    int scheduled, ended, closed;
+    int scheduled, ended, closed, told;
 };
 
 // term.c
 term *term_new(const char *dir, int cols, int rows, void (*changed)(void *panel), void *panel);
+// One for a program, that is not running yet: `over` hears of its end.
+term *term_for(const char *name, void (*over)(void *owner, int gone), void *owner);
+int term_run(term *t, char *const *argv, char *const *env, const char *dir); // when nothing runs in it; 0 if it did not start
+void term_stop(term *t); // ends its program
+void term_print(term *t, const char *s);
 void term_close(term *t); // may be freed later
-int term_ended(term *t);
+int term_ended(term *t);  // whether to close it
 void term_resize(term *t, int cols, int rows);
 void terms_restyle(void); // after `look` changed
 void term_send(term *t, const char *s, size_t n);
@@ -100,6 +109,7 @@ int tab_install(void);
 
 // panel.c
 int panel_take(void *win, term *t, int docking); // docking: from a tab, which will be closed. 0: no room
+int panel_show(void *win, term *t); // brings it to the front, or adds it; 0: no room
 int panel_has_focus(void *win);
 void panel_blur(void *win);
 int panel_landing(void *win, double x, double y, rect *out); // would a terminal dropped here go to the panel

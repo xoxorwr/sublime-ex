@@ -4,10 +4,19 @@ A UI mod for Sublime Text.
 
 ## Features
 
-- [Search in the side bar](docs/search.md)
-- [Per-view find](docs/find.md)
-- [Terminal](docs/terminal.md)
-- [Drag to split](docs/splits.md)
+**Side bar tabs**
+
+- [Search](docs/search.md): search and replace in the project
+- [Run](docs/run.md): build, run and debug
+
+**Editor**
+
+- [Find](docs/find.md): find and replace per view
+- [Splits](docs/splits.md): drag tabs to split
+
+**Panel**
+
+- [Terminal](docs/terminal.md): tabs and splits
 
 ## Install
 
@@ -24,7 +33,7 @@ If Sublime Text is not in `/opt/sublime_text`, add `SUBLIME_DIR=/its/folder` to 
 
 Quit Sublime Text, then run `sublime-ex`.
 
-Each feature page has its key bindings.
+F5 debugs. Key bindings for the rest are on their pages.
 
 ## Packaging
 

@@ -2,6 +2,7 @@
 #include "drag.h"
 #include "os.h"
 #include "panes.h"
+#include "run.h"
 #include "search.h"
 #include "term.h"
 #include "widget.h"
@@ -10,7 +11,7 @@ static int over_panel(void *win, void *pane, double x, double y, rect *out) {
     return tab_in_front(pane) && panel_landing(win, x, y, out);
 }
 
-static void on_message(char *msg) { if (!panel_message(msg) && !widget_message(msg)) search_message(msg); }
+static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !widget_message(msg)) search_message(msg); }
 
 static void on_draw(void *win, void *ctx) {
     static int done;
@@ -19,6 +20,7 @@ static void on_draw(void *win, void *ctx) {
         ipc_listen(on_message);
         if (getenv("STMOD_TEST")) fprintf(stderr, "[stmod] renderer=%s\n", ctx_name(ctx));
     }
+    run_in(win);
     drag_draw(win, ctx);
     arena_empty(&scratch);
 }
@@ -32,6 +34,7 @@ static int on_event(void *win, event *e) {
     if (ours < 0) ours = widget_event(win, e);
     if (ours < 0) ours = tab_event(win, e);
     if (ours < 0) ours = sidebar_event(win, e);
+    if (type == EV_CLOSED) run_closed(win);
     return ours >= 0 ? ours : drag_event(win, e);
 }
 
