@@ -2,6 +2,8 @@
     { "caption": "Side Bar: Search in Project", "command": "stmod_search" },
     { "caption": "Find in View", "command": "stmod_find" },
     { "caption": "Find in View: Replace", "command": "stmod_find", "args": { "replace": true } },
+    { "caption": "Terminal: Show", "command": "stmod_terminal" },
+    { "caption": "Terminal: New", "command": "stmod_terminal", "args": { "new": true } },
     { "caption": "Run: Debug or Continue", "command": "stmod_run" },
     { "caption": "Run: Stop", "command": "stmod_run", "args": { "what": "stop" } },
     { "caption": "Run: Restart", "command": "stmod_run", "args": { "what": "restart" } },
