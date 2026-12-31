@@ -41,4 +41,6 @@ DISPLAY=:$num import -window root "$out/shot.png"
 kill -0 $spid 2>/dev/null || echo "[stmod] no instance survived"
 # Closing our own X server ends only the instance connected to it.
 kill $xpid; sleep 1
+# One that hangs does not notice. The group is also its plugin host.
+if kill -0 $spid 2>/dev/null; then echo "[stmod] it hung, killed"; kill -KILL -- -$spid; fi
 echo "== $mode"; cat "$out/log"
