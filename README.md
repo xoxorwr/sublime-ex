@@ -6,17 +6,17 @@ A UI mod for Sublime Text.
 
 **Side bar tabs**
 
-- [Search](docs/search.md): search and replace in the project
-- [Run](docs/run.md): build, run and debug
+- [Search](docs/feat-search.md): search and replace in the project
+- [Run](docs/feat-run.md): build, run and debug
 
 **Editor**
 
-- [Find](docs/find.md): find and replace per view
-- [Splits](docs/splits.md): drag tabs to split
+- [Find](docs/feat-find.md): find and replace per view
+- [Splits](docs/feat-splits.md): drag tabs to split
 
 **Panel**
 
-- [Terminal](docs/terminal.md): tabs and splits
+- [Terminal](docs/feat-terminal.md): tabs and splits
 
 ## Install
 

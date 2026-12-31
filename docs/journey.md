@@ -183,7 +183,7 @@ answer is `S ID total at drop within`. `V ID f|r|c` opens (over the focused view
 - `view.replace` thousands of times is quadratic: `joined` makes at most about 1000 edits.
 - After an edit the matches are `stale` until the next search; do not use their positions.
 - A match under the box: scroll it out, or at the top of the file move the box (`drop`).
-Tests: `test/find*.sh`; bind ctrl+f and ctrl+h as in `find.md` in OUTDIR's user keymap.
+Tests: `test/find*.sh`; bind ctrl+f and ctrl+h as in `feat-find.md` in OUTDIR's user keymap.
 
 ## Run tab
 `src/run/` keeps the sessions, talks to debuggers and draws; `plugin/lib/runner.py` reads the targets, owns the
