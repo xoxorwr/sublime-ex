@@ -111,6 +111,7 @@ extern workspace *workspaces;
 workspace *run_in(void *win);  // made when first asked for
 void run_closed(void *win);    // after its terminals are
 void run_target(workspace *w, const target *t, int debug);
+void run_build(workspace *w, const target *t); // only what it builds first
 void run_do(workspace *w, const char *what); // continue, pause, next, stepIn, stepOut, restart, stop
 void run_choose(workspace *w, session *s);
 void run_changed(void);        // draw it again, and forget what could be clicked

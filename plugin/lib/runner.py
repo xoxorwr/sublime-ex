@@ -98,21 +98,28 @@ def resolve(target, folder, systems):
     return out
 
 
-def targets(window):
+def project(window):
+    """What the project file says: its folder, build systems by name, and targets."""
     path = project_file(window)
     if not path or not os.path.isfile(path):
-        return [], ""
-    found = []
+        return "", {}, []
     folder, file = os.path.split(path)
     known = {"project": path, "project_path": folder, "project_name": file, "project_base_name": os.path.splitext(file)[0], "folder": folder}
     known.update(window.extract_variables())
     try:
         with open(path, encoding="utf-8") as f:
             data = sublime.expand_variables(sublime.decode_value(f.read()) or {}, known)
-        systems = {b.get("name"): dict(b, **b.get(sublime.platform(), {})) for b in data.get("build_systems", [])}
-        listed = data.get("run", [])
+        return folder, {b.get("name"): dict(b, **b.get(sublime.platform(), {})) for b in data.get("build_systems", [])}, data.get("run", [])
     except (OSError, ValueError, AttributeError, TypeError) as e:
-        return [], "%s: %s" % (file, e)
+        raise ValueError("%s: %s" % (file, e))
+
+
+def targets(window):
+    found = []
+    try:
+        folder, systems, listed = project(window)
+    except ValueError as e:
+        return [], str(e)
     for t in listed:
         try:
             found.append(resolve(t, folder, systems))
@@ -123,13 +130,17 @@ def targets(window):
 
 
 def build(window, system):
-    """Sublime builds something and leaves it to us."""
+    """Sublime builds something and leaves it to us. It does not tell the name, so look for the same command."""
     view = window.active_view()
     folder = home(window) or os.path.dirname(view and view.file_name() or "") or os.path.expanduser("~")
     what, where = command(system, folder)
+    try:
+        name = next((n for n, s in project(window)[1].items() if n and command(s, folder) == (what, where)), "Build")
+    except (ValueError, AttributeError, TypeError):
+        name = "Build"
     send(window)
     if what:
-        ipc.send("G B " + json.dumps({"build": what, "dir": where}))
+        ipc.send("G B " + json.dumps({"name": name, "build": what, "dir": where}))
 
 
 def edit_targets(window):

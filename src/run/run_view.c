@@ -4,7 +4,7 @@
 #include <math.h>
 
 enum { BAR = 36 };
-enum { C_NONE, C_FOLD, C_EDIT, C_RUN, C_DEBUG, C_DO, C_SESSION, C_THREAD, C_FRAME, C_VAR, C_POINT, C_POINT_ON, C_POINT_EDIT, C_POINT_REMOVE, C_WATCH, C_UNWATCH, C_FIELD };
+enum { C_NONE, C_FOLD, C_EDIT, C_BUILD, C_RUN, C_DEBUG, C_DO, C_SESSION, C_THREAD, C_FRAME, C_VAR, C_POINT, C_POINT_ON, C_POINT_EDIT, C_POINT_REMOVE, C_WATCH, C_UNWATCH, C_FIELD };
 static workspace *in; // the window that is drawn or clicked
 static int sessions_folded, vars_folded, watch_folded, points_folded;
 
@@ -42,6 +42,7 @@ static void draw_targets(list *l) {
         row w = row_next(l, click(C_NONE, NULL, 0), 0, NULL);
         row_button(l, &w, ICON_BUG, click(C_DEBUG, t, 0), "Debug");
         row_button(l, &w, ICON_PLAY, click(C_RUN, t, 0), "Run");
+        if (*t->build) row_button(l, &w, ICON_BUILD, click(C_BUILD, t, 0), "Build");
         row_text(l, &w, what, row_text(l, &w, t->name, BASE + NAME, c->fg) + 8, c->dim);
     }
 }
@@ -255,6 +256,7 @@ void run_click(void *win, double x, double y, mouse_event m) {
     switch (in->clicks[id].what) {
     case C_FOLD: *(int *)p ^= 1; break;
     case C_EDIT: ipc_send("targets"); break;
+    case C_BUILD: run_build(in, p); break;
     case C_RUN: run_target(in, p, 0); break;
     case C_DEBUG: run_target(in, p, 1); break;
     case C_DO: run_do(in, p); break;

@@ -76,7 +76,7 @@ void run_over(session *not) {
     if (w->chosen == not) {
         w->chosen = NULL;
         for (session *s = sessions; s; s = s->next)
-            if (s != not && s->in == w && s->state != S_ENDED && (!w->chosen || s->state > w->chosen->state)) w->chosen = s;
+            if (s != not && s->in == w && s->state != S_ENDED && !s->only_build && (!w->chosen || s->state > w->chosen->state)) w->chosen = s;
         if (!w->chosen) w->targets_folded = 0;
     }
     run_changed();
@@ -103,14 +103,16 @@ static target *target_named(workspace *w, const char *name) {
     return NULL;
 }
 
-// Goes to the terminal it had before, or to one of its own if that one is still running.
+// Goes to the terminal it had before, or to one of its own if a program is still running there. A build that goes on there
+// is out of date, and makes room.
 static void start_one(workspace *w, const target *t, int how) {
     session *s = NULL, **end = &sessions;
     char name[64];
     for (int i = 1; i < 100; i++) {
-        snprintf(name, sizeof name, i > 1 ? "%.50s %d" : "%.50s", t->name, i);
+        if (i > 1 && how == HOW_BUILD) snprintf(name, sizeof name, "%.50s build", t->name);
+        else snprintf(name, sizeof name, i > 1 ? "%.50s %d" : "%.50s", t->name, i);
         for (s = sessions; s && (s->in != w || strcmp(s->name, name)); s = s->next);
-        if (!s || s->state == S_ENDED) break;
+        if (!s || s->state == S_ENDED || s->only_build) break;
         s = NULL;
     }
     if (!s) {
@@ -120,19 +122,14 @@ static void start_one(workspace *w, const target *t, int how) {
     }
     session_aim(s, t, how);
     session *before = w->chosen;
-    session_start(s);
+    session_restart(s);
     if (how != HOW_BUILD && s->state != S_ENDED && count(w, S_BUILDING) == 1) w->targets_folded = 1; // make room
-    if (s->state != S_ENDED && (!before || (how != HOW_BUILD && before->state != S_PAUSED))) run_choose(w, s);
+    // Choosing it shows the toolbar, which moves the buttons away from the mouse: a build does without.
+    if (how != HOW_BUILD && s->state != S_ENDED && (!before || before->state != S_PAUSED)) run_choose(w, s);
     else { panel_show(w->win, s->term); run_marks(w, 0); }
 }
 
-// Sublime builds something: in one terminal, instead of what is still being built there.
-static void build(workspace *w, json *what) {
-    target t = { .name = "Build", .build = json_text(what, "build"), .build_dir = json_text(what, "dir"), .cmd = "", .dir = "", .launch = "", .program = "", .problem = "" };
-    for (session *s = sessions; s; s = s->next)
-        if (s->in == w && s->only_build && s->state != S_ENDED) { session_aim(s, &t, HOW_BUILD); session_restart(s); return; }
-    start_one(w, &t, HOW_BUILD);
-}
+void run_build(workspace *w, const target *t) { start_one(w, t, HOW_BUILD); }
 
 void run_target(workspace *w, const target *t, int debug) {
     snprintf(w->last, sizeof w->last, "%s", t->name);
@@ -148,6 +145,8 @@ void run_target(workspace *w, const target *t, int debug) {
 
 void run_do(workspace *w, const char *what) {
     session *s = w->chosen;
+    if (!s && !strcmp(what, "stop"))
+        for (session *b = sessions, *next; b; b = next) { next = b->next; if (b->in == w) session_stop(b); } // builds
     if (!s) {
         target *t = target_named(w, w->last);
         int debug = t ? w->last_debug : 1;
@@ -245,7 +244,9 @@ static int on_message(void *arg) {
     if (*msg == 'D') { if (active_win) run_do(run_in(active_win), msg + 1); return 0; }
     if (*msg == 'B') {
         arena mem = { 0 };
-        if (active_win) build(run_in(active_win), json_read(&mem, msg + 1));
+        json *what = json_read(&mem, msg + 1);
+        if (active_win) run_build(run_in(active_win), &(target){ .name = json_text(what, "name"), .build = json_text(what, "build"),
+                .build_dir = json_text(what, "dir"), .cmd = "", .dir = "", .launch = "", .program = "", .problem = "" });
         arena_free(&mem);
         return 0;
     }

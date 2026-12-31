@@ -14,3 +14,8 @@ k ctrl+b; shot 4-built_while_it_runs 2.2
 k shift+F5; sleep 1; k shift+F5; sleep .5
 k ctrl+b; shot 5-slow 0; k ctrl+b; shot 6-again 2.5
 k ctrl+shift+b; xdotool type server; sleep .3; k Return; shot 7-other 1.2
+click 276 125; shot 8-hammer 2.2
+click 300 103; sleep 1; click 14 113; click 276 136; shot 9-hammer_while_it_runs 1.2
+k shift+F5; sleep .6; k shift+F5; click 276 125; click 276 103; shot 10-two_at_once 0; sleep 1.5
+click 276 125; shot 11-building 0; k shift+F5; shot 12-stopped .5
+click 276 125; click 300 125; shot 13-run_during_its_build 2.5

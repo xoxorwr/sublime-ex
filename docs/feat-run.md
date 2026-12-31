@@ -40,5 +40,5 @@ Click next to a line number to add a breakpoint.
 | Ctrl+Shift+F5 | restart |
 | Shift+F5 | stop |
 
-Ctrl+B and Ctrl+Shift+B build as always in Sublime, which needs the project to be open (Project > Open Project).
+The hammer of a program builds without starting it. Ctrl+B and Ctrl+Shift+B build as always in Sublime, which needs the project to be open (Project > Open Project).
 With `"target": "stmod_build"` that runs in the terminal, and errors show in [Problems](feat-problems.md).
