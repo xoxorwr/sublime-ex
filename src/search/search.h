@@ -2,42 +2,28 @@
 //   search.c          state, messages, results
 //   search_run.c      runs a search, takes in the results
 //   search_replace.c  replaces in files
-//   search_tree.c     visible rows: list or tree, collapsing, selection
+//   search_tree.c     visible rows: list or tree, collapsing, selection; for the References tab too
 //   search_input.c    keys, history
 //   search_view.c     layout and clicks; draws with search_rows.c
+//   references.c      the References tab
 #pragma once
 #include "field.h"
 #include "project.h"
 #include "results.h"
-#include "sidebar.h"
-#include <pthread.h>
+#include "tree.h"
 
 enum { F_LIST = NFIELDS }; // F_LIST: focus is on the results
 
-enum { N_DIR, N_FILE, N_HIT };
 typedef struct {
-    int kind, depth, index, end, count, open; // index: file or hit; folders: files index..end
-    int from, to, added;                 // match in label, length of its replacement after it
-    char *label, *note, *key;            // note: dimmed folder in list mode; key: path
-    char *fit; double fit_w;             // label shortened to a width
-} node;
-
-typedef struct {
-    pthread_mutex_t lock; // guards r, gen, done, stopped, status
+    tree t;               // its lock guards gen, done, stopped, status too
     field f[NFIELDS];
     int opts[NOPTS];
     int focus;            // field index, F_LIST or -1
-    int details, replacing, tree;
+    int details, replacing;
     int gen, done;        // number of the newest search, and of the finished one
     int stopped;          // hit the limit
-    int dirty;            // rows need rebuilding
     int keep;             // searching again after a replace: keep place and dismissals
-    int any_open;         // some row can be collapsed
     char status[160], undo[80]; // undo: what can be undone
-    results r;
-    arena mem;            // of the rows
-    node *rows; int nrows, sel;
-    double scroll, view_h;
 } search_state;
 extern search_state find;
 extern void *active_win; // last window that got a click or key
@@ -48,9 +34,8 @@ void find_again(void);               // same, but keep the place in the list
 void find_clear(void);
 void find_toggle(int option);
 void find_in_editor(void);
-void find_open_hit(int h, int preview);
 void find_count(void);               // status line; lock held
-void find_dismiss(hit *h);           // lock held
+void find_dismiss(int row);
 int find_dismissed(const char *path, const char *text, int from); // lock held
 request request_now(void);
 void search_message(char *msg); // called on the socket thread
@@ -62,23 +47,10 @@ void run_search(void);
 void search_project(int gen, project proj); // the plugin's answer; takes over proj
 
 // search_replace.c
-void find_replace_all(void);                   // these two ask for confirmation
-void find_replace_files(int from, int end);
-void find_replace_hit(int h);
+void find_replace_all(void);                   // asks for confirmation
+void find_replace_row(int i);
 void replace_confirmed(int gen, project proj); // takes over proj
 char *replace_apply(arena *a, const char *data, size_t len, const results *r, const file *f, char **with, size_t *out_len);
-
-// search_tree.c
-void rows_build(void);
-void rows_toggle(int i);
-void rows_collapse_all(void);
-void rows_activate(int i, int for_good); // open: preview, or for good
-void rows_dismiss(int i);
-void rows_replace(int i);
-void rows_step_out(void); // close a row, or go to the one that holds it
-void rows_select(int dir);
-void rows_scroll_to(double y);
-void rows_forget_folders(void);
 
 // search_input.c
 int search_key(event *e); // -1: not ours, 0: ours but make text of it, 1: done

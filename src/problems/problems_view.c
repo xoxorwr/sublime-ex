@@ -1,6 +1,6 @@
 #include "problems.h"
 
-enum { FILE_ID = 1000 }; // areas: the number of a problem, or this and that of a file
+enum { FILE_ID = 1000, NOTE_ID = 2000 }; // areas: the number of a problem, or this and that of a file
 
 // All of a text, over as many rows as it needs. at: 0 without an icon; id: -1 if it goes nowhere.
 static void whole(list *l, int id, int selected, int at, uint32_t at_c, double x, const char *s, uint32_t c, const char *end) {
@@ -21,7 +21,9 @@ void problems_draw(sidebar *s, void *ctx, double width, double height) {
     ui_begin(&b->ui);
     list l = rows_begin(s, ctx, &b->at, STRIP_H, width, height);
     l.y += 6;
-    if (!b->n) row_note(&l, "None. Errors and warnings of builds show here.", c->dim);
+    for (int i = 0; i < b->nnotes; i++) whole(&l, NOTE_ID, 0, ICON_WARNING, c->dim, 6, b->notes[i], c->dim, "");
+    if (b->nnotes) l.y += 6;
+    if (!b->n) row_note(&l, "None. Errors and warnings show here.", c->dim);
     for (int f = 0; f < b->nfiles; f++) {
         problem_file *file = &b->files[f];
         row h = row_next(&l, FILE_ID + f, 0, file->path);
@@ -65,6 +67,7 @@ void problems_click(void *win, double x, double y, mouse_event m) {
     int id = ui_at(&b->ui, x, y);
     ui_press(&b->ui);
     if (id < 0 || m.button != B_LEFT) return;
-    if (id >= FILE_ID) b->files[id - FILE_ID].folded ^= 1;
+    if (id == NOTE_ID) ipc_send("lsp_settings");
+    else if (id >= FILE_ID) b->files[id - FILE_ID].folded ^= 1;
     else problems_go(b, id);
 }

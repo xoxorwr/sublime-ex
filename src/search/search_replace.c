@@ -7,11 +7,11 @@
 #include "undo.h"
 
 typedef struct { request req; results r; project proj; } job;
-static job asked; // waits for confirmation; guarded by find.lock
+static job asked; // waits for confirmation; guarded by find.t.lock
 
 // Copies files from..end, so the list can change meanwhile. Only match `only`, or all if -1.
 static results pick(int from, int end, int only) {
-    const results *r = &find.r;
+    const results *r = &find.t.r;
     results o = { 0 };
     int hits = 0;
     for (int i = from; i < end; i++) hits += r->files[i].count;
@@ -55,14 +55,18 @@ static void ask(int from, int end, int only) { // lock held
 }
 
 void find_replace_all(void) {
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     if (find.stopped) snprintf(find.status, sizeof find.status, "Too many results to replace");
-    else ask(0, find.r.nfiles, -1);
-    pthread_mutex_unlock(&find.lock);
+    else ask(0, find.t.r.nfiles, -1);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
-void find_replace_files(int from, int end) { ask(from, end, -1); }
-void find_replace_hit(int h) { int f = find.r.hits[h].file; ask(f, f + 1, h); }
+void find_replace_row(int i) {
+    node *n = rows_lock(&find.t, i);
+    if (n && n->kind == N_HIT) { int f = find.t.r.hits[n->index].file; ask(f, f + 1, n->index); }
+    else if (n) ask(n->index, n->kind == N_DIR ? n->end : n->index + 1, -1);
+    pthread_mutex_unlock(&find.t.lock);
+}
 
 // New contents for a file, or NULL if a line changed since the search.
 char *replace_apply(arena *a, const char *data, size_t len, const results *r, const file *f, char **with, size_t *out_len) {
@@ -136,7 +140,7 @@ static void *worker(void *arg) {
 
 void replace_confirmed(int gen, project proj) {
     job *j = NULL;
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     if (gen == find.gen && gen == find.done && gen == asked.req.gen && asked.r.nhits) {
         j = arena_get(&proj.mem, sizeof *j);
         *j = (job){ asked.req, asked.r, proj };
@@ -144,7 +148,7 @@ void replace_confirmed(int gen, project proj) {
         find.done = 0; // no more replacing until the search ran again
         snprintf(find.status, sizeof find.status, "Replacing…");
     } else snprintf(find.status, sizeof find.status, "Search changed, nothing replaced");
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     if (j) start_thread(worker, j);
     else arena_free(&proj.mem);
     search_repaint();

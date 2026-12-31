@@ -214,6 +214,11 @@ static workspace *numbered(int id, int active) {
     return only;
 }
 
+void *run_window(int id) {
+    for (workspace *w = workspaces; w; w = w->next) if (w->win && w->id == id) return w->win;
+    return NULL;
+}
+
 static void set_up(char *text) {
     arena mem = { 0 };
     char *told = arena_copy(&mem, text, strlen(text));

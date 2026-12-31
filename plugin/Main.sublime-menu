@@ -1,0 +1,15 @@
+[
+    {
+        "id": "preferences",
+        "children": [
+            {
+                "caption": "Package Settings",
+                "id": "package-settings",
+                "children": [
+                    { "caption": "Sublime Ex", "command": "edit_settings", "args": {
+                        "base_file": "${packages}/stmod/sublime-ex.sublime-settings", "default": "{\n\t\"lsp\": {\n\t\t$0\n\t}\n}\n" } }
+                ]
+            }
+        ]
+    }
+]

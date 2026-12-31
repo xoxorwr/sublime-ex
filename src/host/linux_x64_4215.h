@@ -33,6 +33,14 @@ enum {
     RVA_SHEET_TEXT_VT = 0x939ec8, RVA_SHEET_TEXT_DRAW = 0x8279b2, // sheet_text_control
     RVA_SHEET_VT = 0x939c78, RVA_SHEET_FREE = 0x608e24, SLOT_SHEET_FREE = 1, AT_SHEET_NAME = 0x128, // text_sheet
 
+    // Completion list: title bar > text_control_popup_shadow > auto_complete_window
+    RVA_COMPLETIONS_VT = 0x968730, AT_COMPLETIONS_SOURCE = 0x338, AT_COMPLETIONS_HANDLER = 0x388,
+    AT_SOURCE_ORDER = 0x38, AT_SOURCE_COUNT = 0x4c, AT_SOURCE_CHOSEN = 0x50, // order: per row, its score and its entry
+    AT_HANDLER_ENTRIES = 0x118, AT_HANDLER_TEXTS_END = 0x138, ENTRY_SIZE = 0x40, AT_ENTRY_TEXT = 0x20, // text: what it inserts, or a command
+
+    RVA_ROW_VT = 0x943698, RVA_ROW_DRAW = 0x665c7a, // filter_label_control, also in other lists; draws from its own corner
+    AT_ROW_FONTS = 0x180, AT_ROW_TEXT = 0x1a0, AT_ROW_MATCHED = 0x1b0, // two fonts: of the text, of what matches; start and end; 192 bits
+
     // Text
     RVA_LABEL_VT = 0x9462d0, RVA_LABEL_DRAW = 0x67b472, AT_LABEL_FONT = 0x110, AT_LABEL_COLOR = 0x168,
     RVA_HEADING_VT = 0x9450e8, // header_label_control

@@ -3,6 +3,8 @@
 #include "json.h"
 #include "os.h"
 #include "run.h"
+#include <ctype.h>
+#include <strings.h>
 
 typedef struct reader { // of a build that goes on
     struct reader *next;
@@ -28,6 +30,7 @@ board *problems_in(void *win) {
         boards = b;
     }
     arena_free(&b->mem);
+    arena_free(&b->notes_mem);
     *b = (board){ .next = b->next, .win = win, .chosen = -1, .ui = { .hot = -1, .mx = -1, .my = -1, .repaint = sidebar_repaint_all } };
     return b;
 }
@@ -50,7 +53,7 @@ static int tell(void *unused) {
         FILE *f = b->n ? temp_file(path, sizeof path) : NULL;
         for (int i = 0; f && i < b->n; i++) {
             problem *p = &b->all[i];
-            fprintf(f, "%s[%s,%d,%d,%d,%s]", i ? ",\n" : "[", json_quote(&scratch, p->path), p->line, p->col, p->kind, json_quote(&scratch, p->text));
+            fprintf(f, "%s[%s,%d,%d,%d,%s,%d]", i ? ",\n" : "[", json_quote(&scratch, p->path), p->line, p->col, p->kind, json_quote(&scratch, p->text), (p->by & b->live) != 0);
         }
         if (f) { fputs("]", f); fclose(f); }
         b->untold = 0;
@@ -65,9 +68,55 @@ static void changed(board *b) {
     sidebar_repaint_all();
 }
 
-// Takes out what these builds found: what is still wrong, they find again.
-static void forget(board *b, unsigned by) {
-    int any = 0;
+// Adds one; what it holds is copied. head: the file it is listed under.
+static int put(board *b, problem p, const char *head) {
+    if (b->n == MAX_PROBLEMS) return -1;
+    int f = 0;
+    while (f < b->nfiles && strcmp(b->files[f].path, head)) f++;
+    if (f == b->nfiles) arena_add(&b->mem, b->files, b->nfiles) = (problem_file){ .path = arena_copy(&b->mem, head, strlen(head)) };
+    p.file = f;
+    p.path = strcmp(p.path, head) ? arena_copy(&b->mem, p.path, strlen(p.path)) : b->files[f].path;
+    p.text = arena_copy(&b->mem, p.text, strlen(p.text));
+    if (p.kind != P_NOTE) b->files[f].n++;
+    if (p.kind == P_ERROR) b->errors++;
+    else if (p.kind != P_NOTE) b->warnings++;
+    arena_add(&b->mem, b->all, b->n) = p;
+    return b->n - 1;
+}
+
+// Compilers say the same in other words, and point to other columns: two words in common will do.
+static int akin(const char *a, const char *b) {
+    int common = 0;
+    for (const char *s = a; *s;) {
+        int n = 0, seen = 0;
+        while (isalnum((unsigned char)s[n]) || s[n] == '_') n++;
+        for (const char *t = a; n >= 4 && t < s; t++) seen |= (t == a || !isalnum((unsigned char)t[-1])) && !strncasecmp(t, s, n) && !isalnum((unsigned char)t[n]);
+        for (const char *t = b; n >= 4 && !seen && *t; t++)
+            if ((t == b || !isalnum((unsigned char)t[-1])) && !strncasecmp(t, s, n) && !isalnum((unsigned char)t[n])) { common++; break; }
+        s += n ? n : 1;
+    }
+    return common >= 2;
+}
+
+// Whether it is there already; then this one found it too. Another compiler has other words for it.
+static int known(board *b, const problem *p) {
+    for (int i = 0; i < b->n; i++) {
+        problem *q = &b->all[i];
+        if (q->kind == P_NOTE || q->line != p->line || strcmp(q->path, p->path)) continue;
+        int same = q->col == p->col && !strcmp(q->text, p->text);
+        int alike = q->kind == p->kind && !(q->by & p->by) && (q->col == p->col || !q->col || !p->col);
+        int served = q->kind == p->kind && !(q->by & b->live) != !(p->by & b->live) && akin(q->text, p->text); // by one of a server and a build
+        if (!same && !alike && !served) continue;
+        do q++->by |= p->by; while (q < b->all + b->n && q->kind == P_NOTE); // its notes go with it
+        return 1;
+    }
+    return 0;
+}
+
+// Takes out what these builds found: what is still wrong, they find again. A server does not say it again, so what it
+// found too stays. With a path only what is in that file, and these come in its place.
+static void replace(board *b, unsigned by, const char *path, const problem *with, int nwith) {
+    int any = nwith;
     for (int i = 0; i < b->n; i++) any |= (b->all[i].by & by) != 0;
     if (!any) return;
     board old = *b;
@@ -76,25 +125,34 @@ static void forget(board *b, unsigned by) {
     b->files = NULL;
     b->n = b->nfiles = b->errors = b->warnings = 0;
     b->chosen = -1;
-    int *now = arena_get(&scratch, old.n * sizeof *now); // where each one is in the new list
-    for (int i = 0; i < old.n; i++) {
+    int *now = arena_get(&scratch, (old.n + 1) * sizeof *now); // where each one is in the new list
+    int placed = 0;
+    for (int i = 0; i <= old.n; i++) {
+        const char *head = i < old.n ? old.files[old.all[i].file].path : NULL;
+        if (!placed && path && (!head || !strcmp(head, path))) {
+            for (int k = 0; k < nwith; k++) {
+                if (with[k].kind != P_NOTE && known(b, &with[k])) { while (k + 1 < nwith && with[k + 1].kind == P_NOTE) k++; continue; }
+                put(b, with[k], path);
+            }
+            placed = 1;
+        }
+        if (!head) break;
         problem p = old.all[i];
         now[i] = -1;
-        if (p.by & by) continue;
-        const char *file = old.files[p.file].path;
-        int same = p.path == file, f = 0;
-        while (f < b->nfiles && strcmp(b->files[f].path, file)) f++;
-        if (f == b->nfiles) arena_add(&b->mem, b->files, b->nfiles) = (problem_file){ .path = arena_copy(&b->mem, file, strlen(file)), .folded = old.files[p.file].folded };
-        p.file = f;
-        p.path = same ? b->files[f].path : arena_copy(&b->mem, p.path, strlen(p.path));
-        p.text = arena_copy(&b->mem, p.text, strlen(p.text));
-        if (p.kind != P_NOTE) b->files[f].n++;
-        if (p.kind == P_ERROR) b->errors++;
-        else if (p.kind != P_NOTE) b->warnings++;
-        if (i == old.chosen) b->chosen = b->n;
-        now[i] = b->n;
-        arena_add(&b->mem, b->all, b->n) = p;
+        if ((!path || !strcmp(head, path)) && p.by & by) {
+            if (by & b->live || !(p.by & b->live)) continue;
+            p.by &= ~by;
+        }
+        if (p.kind != P_NOTE && nwith && known(b, &p)) { while (i + 1 < old.n && old.all[i + 1].kind == P_NOTE) now[++i] = -1; continue; }
+        now[i] = put(b, p, head);
+        if (i == old.chosen) b->chosen = now[i];
     }
+    for (int i = 0; old.chosen >= 0 && b->chosen < 0 && i < b->n; i++) { // the same one again
+        problem *was = &old.all[old.chosen], *p = &b->all[i];
+        if (p->kind != P_NOTE && !strcmp(p->text, was->text) && !strcmp(p->path, was->path)) b->chosen = i;
+    }
+    for (int f = 0; f < b->nfiles; f++)
+        for (int k = 0; k < old.nfiles; k++) if (!strcmp(b->files[f].path, old.files[k].path)) b->files[f].folded = old.files[k].folded;
     for (reader *r = readers; r; r = r->next) if (r->win == b->win && r->last >= 0) r->last = now[r->last];
     if (!b->n) b->at.scroll = 0;
     arena_free(&old.mem);
@@ -134,42 +192,23 @@ static void on_found(void *arg, const found *f) {
         return;
     }
     if ((f->kind == P_NOTE || f->kind == P_DETAIL) && !follows) return;
-    if (f->kind == P_DETAIL) {
-        if (b->n == MAX_PROBLEMS) return;
-        problem p = { .path = b->all[r->last].path, .text = arena_copy(&b->mem, f->text, strlen(f->text)), .kind = P_NOTE, .file = b->all[r->last].file, .by = b->all[r->last].by };
-        r->last = b->n;
-        arena_add(&b->mem, b->all, b->n) = p;
-        changed(b);
-        return;
+    problem p = { .text = f->text, .line = f->line, .col = f->col, .kind = f->kind == P_DETAIL ? P_NOTE : f->kind, .by = r->by };
+    const char *head = path;
+    if (p.kind == P_NOTE) { // stays with what it is about
+        p.by = b->all[r->last].by;
+        head = b->files[b->all[r->last].file].path;
     }
-    if (!full_path(r, f->path, path, sizeof path)) { r->last = -1; return; }
-    for (int i = 0; i < b->n && f->kind != P_NOTE; i++) { // headers are read again for each file that includes them
-        problem *p = &b->all[i];
-        if (p->line == f->line && p->col == f->col && !strcmp(p->text, f->text) && !strcmp(p->path, path)) {
-            do p++->by |= r->by; while (p < b->all + b->n && p->kind == P_NOTE); // its notes go with it
-            r->last = -1;
-            return;
-        }
-    }
-    if (b->n == MAX_PROBLEMS) return;
-    problem p = { .text = arena_copy(&b->mem, f->text, strlen(f->text)), .line = f->line, .col = f->col, .kind = f->kind, .by = r->by };
-    if (f->kind == P_NOTE) { // stays with what it is about
-        p.file = b->all[b->n - 1].file;
-        p.by = b->all[b->n - 1].by;
-        p.path = arena_copy(&b->mem, path, strlen(path));
-    } else {
-        while (p.file < b->nfiles && strcmp(b->files[p.file].path, path)) p.file++;
-        if (p.file == b->nfiles) arena_add(&b->mem, b->files, b->nfiles) = (problem_file){ .path = arena_copy(&b->mem, path, strlen(path)) };
-        p.path = b->files[p.file].path;
-        b->files[p.file].n++;
-        if (p.kind == P_ERROR) b->errors++; else b->warnings++;
-    }
-    r->last = b->n;
-    arena_add(&b->mem, b->all, b->n) = p;
+    if (f->kind == P_DETAIL) { p.path = b->all[r->last].path; p.line = p.col = 0; }
+    else if (full_path(r, f->path, path, sizeof path)) p.path = path;
+    else { r->last = -1; return; }
+    if (p.kind != P_NOTE && known(b, &p)) { r->last = -1; return; } // headers are read again for each file that includes them
+    int at = put(b, p, head);
+    if (at < 0) return;
+    r->last = at;
     changed(b);
 }
 
-// The bit of a build. In the same terminal it is the same one, with another command.
+// The bit of a build. In the same terminal it is the same one, with another command. t: NULL for a server
 static unsigned build_bit(board *b, term *t, const char *command, const char *dir) {
     unsigned long long id = 14695981039346656037ull; // FNV-1a
     for (const char *s = command; *s; s++) id = (id ^ (unsigned char)*s) * 1099511628211ull;
@@ -177,8 +216,8 @@ static unsigned build_bit(board *b, term *t, const char *command, const char *di
     for (const char *s = dir; *s; s++) id = (id ^ (unsigned char)*s) * 1099511628211ull;
     int i = 0;
     while (i < b->nbuilds && b->builds[i].id != id) i++;
-    for (int k = 0; k < b->nbuilds; k++) if (k != i && b->builds[k].in == t) {
-        forget(b, 1u << k);
+    for (int k = 0; t && k < b->nbuilds; k++) if (k != i && b->builds[k].in == t) {
+        replace(b, 1u << k, NULL, NULL, 0);
         b->builds[k].in = NULL;
     }
     if (i == MAX_BUILDS) i = id % MAX_BUILDS; // then two share a bit
@@ -192,7 +231,7 @@ void problems_build(term *t, void *win, const char *command, const char *dir) {
     problems_built(t);
     board *b = problems_in(win);
     unsigned by = build_bit(b, t, command, dir);
-    forget(b, by);
+    replace(b, by, NULL, NULL, 0);
     reader *r = calloc(1, sizeof *r);
     r->of = t;
     r->win = win;
@@ -241,9 +280,54 @@ static int step(void *msg) {
     return 0;
 }
 
-// "B +" and "B -": to the next one, to the one before.
+// What a language server found in a file, or without a path, that it stopped: {window, server, root, path, found}.
+// Each one: [line, column, kind, text, path of a note].
+static void served(json *j) {
+    void *win = run_window(json_number(j, "window", 0));
+    if (!win) return;
+    board *b = problems_in(win);
+    const char *path = json_text(j, "path");
+    unsigned by = build_bit(b, NULL, json_text(j, "server"), json_text(j, "root"));
+    b->live |= by;
+    problem *with = NULL;
+    int n = 0;
+    for (json *f = json_get(j, "found") ? json_get(j, "found")->first : NULL; f; f = f->next) {
+        json *at[5] = { 0 };
+        int k = 0;
+        for (json *v = f->first; v && k < 5; v = v->next) at[k++] = v;
+        if (k < 5 || !at[3]->text || !at[4]->text) continue;
+        arena_add(&scratch, with, n) = (problem){ .path = *at[4]->text ? at[4]->text : path, .text = at[3]->text, .line = at[0]->number, .col = at[1]->number, .kind = at[2]->number, .by = by };
+    }
+    replace(b, by, *path ? path : NULL, with, n);
+}
+// What is wrong with the servers of a window: {window, notes}.
+static void noted(json *j) {
+    void *win = run_window(json_number(j, "window", 0));
+    if (!win) return;
+    board *b = problems_in(win);
+    arena_free(&b->notes_mem);
+    b->notes = NULL;
+    b->nnotes = 0;
+    for (json *t = json_get(j, "notes") ? json_get(j, "notes")->first : NULL; t; t = t->next)
+        if (t->text) arena_add(&b->notes_mem, b->notes, b->nnotes) = arena_copy(&b->notes_mem, t->text, strlen(t->text));
+    sidebar_repaint_all();
+}
+static int from_file(void *msg) { // it can be longer than a message
+    char *path = (char *)msg + 2;
+    arena mem = { 0 };
+    size_t len;
+    char *text = file_read(&mem, path, &len);
+    remove(path);
+    json *j = text ? json_read(&mem, text) : NULL;
+    if (*(char *)msg == 'L') served(j);
+    else noted(j);
+    arena_free(&mem);
+    return 0;
+}
+
+// "B +" and "B -": to the next one, to the one before. "B L file": see served. "B N file": see noted.
 int problems_message(char *m) {
     if (*m != 'B' || m[1] != ' ') return 0;
-    post(step, m + 2);
+    post(m[2] == 'L' || m[2] == 'N' ? from_file : step, m + 2);
     return 1;
 }

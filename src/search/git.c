@@ -25,7 +25,7 @@ static int repo_of(char *path) {
     return 0;
 }
 
-static process *running; // guarded by find.lock
+static process *running; // guarded by find.t.lock
 
 void git_cancel(void) {
     if (running) process_kill(running);
@@ -36,15 +36,15 @@ static int read_repo(arena *a, int gen, const char *root, entry **list, int n) {
     static char *const cmd[] = { "git", "--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z",
                                  "--untracked-files=all", NULL };
     size_t len = 0;
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     process *p = gen == find.gen ? process_start(a, cmd, root) : NULL;
     if (p) running = p;
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     if (!p) return n;
     char *text = process_read(a, p, &len);
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     if (running == p) running = NULL;
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     process_wait(p);
     for (char *s = text; s && s + 3 < text + len; s += strlen(s) + 1) { // "XY path", zero ended
         entry e = { arena_text(a, "%s/%s", root, s + 3), git_letter(s) };
@@ -59,9 +59,9 @@ void git_mark(int gen) {
     char *roots[MAX_REPOS], *last = NULL;
     int nroots = 0, n = 0;
     entry *list = NULL;
-    pthread_mutex_lock(&find.lock);
-    for (int i = 0; gen == find.done && i < find.r.nfiles && nroots < MAX_REPOS; i++) {
-        const char *path = find.r.files[i].path;
+    pthread_mutex_lock(&find.t.lock);
+    for (int i = 0; gen == find.done && i < find.t.r.nfiles && nroots < MAX_REPOS; i++) {
+        const char *path = find.t.r.files[i].path;
         int k = 0, len = strrchr(path, '/') - path;
         if (last && (int)strlen(last) == len && !strncmp(last, path, len)) continue; // same folder
         last = arena_copy(&mem, path, len);
@@ -70,14 +70,14 @@ void git_mark(int gen) {
         while (k < nroots && strcmp(roots[k], dir)) k++;
         if (k == nroots) roots[nroots++] = dir;
     }
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     for (int i = 0; i < nroots; i++) n = read_repo(&mem, gen, roots[i], &list, n);
     if (n) qsort(list, n, sizeof *list, by_path);
-    pthread_mutex_lock(&find.lock);
-    for (int i = 0; n && gen == find.done && i < find.r.nfiles; i++) {
-        entry key = { .path = find.r.files[i].path }, *e = bsearch(&key, list, n, sizeof *list, by_path);
-        find.r.files[i].git = e ? e->letter : 0;
+    pthread_mutex_lock(&find.t.lock);
+    for (int i = 0; n && gen == find.done && i < find.t.r.nfiles; i++) {
+        entry key = { .path = find.t.r.files[i].path }, *e = bsearch(&key, list, n, sizeof *list, by_path);
+        find.t.r.files[i].git = e ? e->letter : 0;
     }
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     arena_free(&mem);
 }

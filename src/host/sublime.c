@@ -16,9 +16,9 @@ static const struct { uintptr_t vt; int slot; uintptr_t fn; } known[] = {
     { RVA_PANE_VT, SLOT_CTL_DRAW, RVA_PANE_DRAW }, { RVA_LABEL_VT, SLOT_CTL_DRAW, RVA_LABEL_DRAW },
     { RVA_BOX_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW }, { RVA_BOX_VT, SLOT_LAYOUT, RVA_BOX_LAYOUT },
     { RVA_EDIT_WINDOW_VT, SLOT_CTL_DRAW, RVA_EDIT_WINDOW_DRAW }, { RVA_EDIT_WINDOW_VT, SLOT_LAYOUT, RVA_EDIT_WINDOW_LAYOUT },
-    { RVA_THUMB_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW },
+    { RVA_THUMB_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW }, { RVA_ROW_VT, SLOT_CTL_DRAW, RVA_ROW_DRAW },
     { RVA_BOX_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_HEADING_VT, 0, RVA_CONTROL_SLOT0 },
-    { RVA_STATUS_BAR_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
+    { RVA_STATUS_BAR_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_COMPLETIONS_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
     { RVA_SHEET_BOX_VT, SLOT_LAYOUT, RVA_SHEET_BOX_LAYOUT }, { RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, RVA_SHEET_BOX_DRAW_AFTER }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, RVA_SHEET_TEXT_DRAW },
     { RVA_SHEET_VT, SLOT_SHEET_FREE, RVA_SHEET_FREE },
     { RVA_SEARCH_TASK_VT, SLOT_TASK_RUN, RVA_SEARCH_TASK_RUN }, { RVA_REPLACE_VT, SLOT_SEARCH_RESULT, RVA_REPLACE_RESULT },
@@ -108,6 +108,7 @@ int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *
     return hook(RVA_SHEET_BOX_VT, SLOT_LAYOUT, box, orig_box) || hook(RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, text, orig_text);
 }
 int host_hook_thumbs(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_THUMB_VT, SLOT_CTL_DRAW, draw, orig); }
+int host_hook_rows(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_ROW_VT, SLOT_CTL_DRAW, draw, orig); }
 int host_hook_sheet_draw(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, draw, orig); }
 
 int event_type(const event *e) { return e->type; }
@@ -250,6 +251,11 @@ rect place(void *ctl) {
     return r;
 }
 
+rect host_room(void *win) {
+    char *editor = editor_in(win), *panes = editor ? editor_panes(editor) : NULL;
+    return is_control(panes) ? place(panes) : (rect){ 0 };
+}
+
 int covered(void *ctl, double x, double y) { // later siblings are drawn on top
     for (char *c = ctl; is_control(c); c = parent(c))
         for (char *s = sibling(c); is_control(s); s = sibling(s)) {
@@ -257,6 +263,40 @@ int covered(void *ctl, double x, double y) { // later siblings are drawn on top
             if (x >= r.l && x < r.r && y >= r.t && y < r.b) return 1;
         }
     return 0;
+}
+
+void *host_completions(void *win) {
+    char *root = AT(char *, win, AT_WINDOW_ROOT);
+    for (char *c = is_control(root) ? child(root) : NULL; is_control(c); c = sibling(c)) {
+        char *in = child(c);
+        if (is_control(in) && is_a(in, RVA_COMPLETIONS_VT)) return in;
+    }
+    return NULL;
+}
+const char *host_completion(void *list, size_t *len) {
+    char *source = AT(char *, list, AT_COMPLETIONS_SOURCE), *handler = AT(char *, list, AT_COMPLETIONS_HANDLER);
+    if (!source || !handler) return NULL;
+    int row = AT(int, source, AT_SOURCE_CHOSEN);
+    int (*order)[2] = AT(void *, source, AT_SOURCE_ORDER);
+    char *entries = AT(char *, handler, AT_HANDLER_ENTRIES);
+    if (!order || !entries || row < 0 || row >= AT(int, source, AT_SOURCE_COUNT)) return NULL;
+    char *from = AT(char *, entries + (size_t)order[row][1] * ENTRY_SIZE, AT_ENTRY_TEXT), *to = AT(char *, handler, AT_HANDLER_TEXTS_END);
+    if (!from || from >= to) return NULL;
+    *len = to - from;
+    return from;
+}
+
+const char *host_row(void *row, size_t *len) {
+    char *c = row, **t = &AT(char *, row, AT_ROW_TEXT);
+    while (is_control(c) && !is_a(c, RVA_COMPLETIONS_VT)) c = parent(c);
+    if (!is_control(c) || !t[0]) return NULL;
+    *len = t[1] - t[0];
+    return t[0];
+}
+void host_row_cut(void *row, size_t len) { char **t = &AT(char *, row, AT_ROW_TEXT); t[1] = t[0] + len; }
+void *host_row_font(void *row, int i) {
+    void **of = AT(void **, row, AT_ROW_FONTS + (i >= 0 && i < 192 && AT(uint64_t, row, AT_ROW_MATCHED + i / 64 * 8) >> i % 64 & 1) * 8);
+    return of ? *of : NULL;
 }
 
 char *pane_box(void *pane) {

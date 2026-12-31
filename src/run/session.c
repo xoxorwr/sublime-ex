@@ -225,15 +225,46 @@ void session_watch(session *s) {
     }
 }
 
-static void on_hover(void *owner, const json *body, const char *problem, int view) {
-    (void)owner;
-    const char *value = json_text(body, "result"), *type = json_text(body, "type");
-    if (!problem && *value) ipc_send("hover %d {\"value\":%s,\"type\":%s}", view, json_quote(&scratch, arena_copy(&scratch, value, strnlen(value, 1000))),
-                                     json_quote(&scratch, arena_copy(&scratch, type, strnlen(type, 200))));
+static const char *cut(const char *text, int most) { return json_quote(&scratch, arena_copy(&scratch, text, strnlen(text, most))); }
+static void tell_hovered(session *s, const var *v) {
+    char *parts = "";
+    int n = 0;
+    for (const var *k = v->kids; k && n < 13; k = k->next, n++) // the message has a limit
+        parts = arena_text(&scratch, "%s%s[%s,%s,%d]", parts, n ? "," : "", cut(k->name, 60), cut(k->value, 200), k->changed);
+    ipc_send("hover %d {\"value\":%s,\"type\":%s,\"changed\":%d,\"parts\":[%s]}", s->hover_view, cut(v->value, 1000), cut(v->type, 200), v->changed, parts);
+}
+static void on_hovered_parts(void *owner, const json *body, const char *problem, int tag) {
+    session *s = owner;
+    if (late(s, tag)) return;
+    var *v = s->asked[tag & 0xfffff];
+    if (v != s->hovered) return; // the mouse went on
+    if (!problem) take_parts(s, &v->kids, v->path, json_get(body, "variables"));
+    tell_hovered(s, v);
+}
+static void on_hover(void *owner, const json *body, const char *problem, int tag) {
+    session *s = owner;
+    if (late(s, tag)) return;
+    var *v = s->asked[tag & 0xfffff];
+    if (v != s->hovered || problem) return;
+    v->value = keep(s, json_text(body, "result"));
+    v->type = keep(s, json_text(body, "type"));
+    v->ref = json_number(body, "variablesReference", 0);
+    compare(s, v);
+    if (v->ref) dap_ask(s->dap, on_hovered_parts, tag, "variables", "\"variablesReference\":%.0f", v->ref);
+    else if (*v->value) tell_hovered(s, v);
 }
 void session_hover(session *s, const char *what, int view) {
-    if (!s->dap || s->state != S_PAUSED || s->frame >= s->nframes) return;
-    dap_ask(s->dap, on_hover, view, "evaluate", "\"expression\":%s,\"frameId\":%d,\"context\":\"hover\"", json_quote(&scratch, what), s->frames[s->frame].id);
+    if (!s->dap || s->state != S_PAUSED || s->frame >= s->nframes || s->nasked > 0xfffff) return;
+    var *v = s->hovered = arena_get(&s->stop, sizeof *v);
+    v->name = keep(s, what);
+    v->path = hash_text(3, what);
+    for (var *scope = s->vars, *k = NULL; scope && !k; scope = scope->next) { // the one that the tab shows, whose last value is known
+        for (k = scope->kids; k && strcmp(k->name, what); k = k->next);
+        if (k) v->path = k->path;
+    }
+    s->hover_view = view;
+    arena_add(&s->stop, s->asked, s->nasked) = v;
+    dap_ask(s->dap, on_hover, tagged(s, s->nasked - 1), "evaluate", "\"expression\":%s,\"frameId\":%d,\"context\":\"hover\"", json_quote(&scratch, what), s->frames[s->frame].id);
 }
 
 void session_frame(session *s, int i) {

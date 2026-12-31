@@ -1,0 +1,8 @@
+[
+    { "command": "goto_reference", "caption": "Goto References" },
+    { "command": "stmod_references", "caption": "Find All References" },
+    { "command": "stmod_goto", "args": { "what": "implementation" }, "caption": "Goto Implementation" },
+    { "command": "stmod_rename", "caption": "Rename…" },
+    { "command": "stmod_fix", "caption": "Fix…" },
+    { "caption": "-", "id": "diff" }
+]

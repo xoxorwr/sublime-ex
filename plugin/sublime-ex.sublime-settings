@@ -1,0 +1,20 @@
+{
+    // Language servers, for completion, errors and Goto Definition. One starts with the first file of its language,
+    // if it is installed. In your settings or a project file ("lsp": { ... }), write only what is different:
+    //   "d": { "cmd": ["/path/to/dls"] }
+    //   "c": { "enabled": false }
+    //
+    // cmd: the program and its arguments
+    // selector: the scope of its files
+    // settings, initialization_options: for the server; see its documentation
+    // env: environment variables
+    // linux, osx, windows: the same keys, for one system
+    "lsp": {
+        "c": { "cmd": ["clangd"], "selector": "source.c, source.c++, source.objc, source.objc++" },
+        "d": { "cmd": ["dls"], "selector": "source.d" },
+        "go": { "cmd": ["gopls"], "selector": "source.go" },
+        "odin": { "cmd": ["ols"], "selector": "source.odin" },
+        "rust": { "cmd": ["rust-analyzer"], "selector": "source.rust" },
+        "zig": { "cmd": ["zls"], "selector": "source.zig" }
+    }
+}

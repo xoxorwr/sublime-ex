@@ -1,27 +1,28 @@
 // Draws the result rows, with buttons on the row under the mouse.
 #include "filetype.h"
-#include "search_view.h"
+#include "tree.h"
+#include "ui.h"
 #include <math.h>
 
-int action_row = -1;
+enum { PAD = 10 };
 
-static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
-    node *n = &find.rows[i];
+static void draw_row(void *ctx, sidebar *s, tree *t, int i, double y, double width) {
+    node *n = &t->rows[i];
     rect r = { 0, y, width - 6, y + ROW_H };
     int over = ui_hot(r);
     double x = PAD - 4 + n->depth * 12, right = width - 10;
     double ty = floor(y + (ROW_H - shape(s->font, "Ag")->h) / 2);
-    if (i == find.sel) fill(ctx, r, s->c.row);
+    if (i == t->sel) fill(ctx, r, s->c.row);
     else if (over) fill(ctx, r, s->c.hover);
     ui_area(r, A_ROW + i, NULL);
     for (int d = 1; d <= n->depth; d++) // indent guides
         fill(ctx, (rect){ PAD + 3 + (d - 1) * 12, y, PAD + 4 + (d - 1) * 12, y + ROW_H }, s->c.guide);
     if (over) {
         rect b = { right - 20, y + 1, right, y + ROW_H - 1 };
-        action_row = i;
-        ui_button(ctx, &s->k, b, ICON_CLOSE, A_ROW_DISMISS, "Dismiss (Delete)", 0);
+        t->action = i;
+        ui_button(ctx, &s->k, b, ICON_CLOSE, A_ROW_DISMISS, t->dismiss, 0);
         right -= 22;
-        if (find.replacing) {
+        if (t->replace) {
             b.l -= 22;
             b.r -= 22;
             ui_button(ctx, &s->k, b, n->kind == N_HIT ? ICON_REPLACE : ICON_REPLACE_ALL, A_ROW_REPLACE, n->kind == N_HIT ? "Replace" : "Replace All", 0);
@@ -40,7 +41,7 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
     x += 18;
     uint32_t name = s->c.fg;
     if (n->kind == N_FILE) {
-        char git[2] = { find.r.files[n->index].git };
+        char git[2] = { t->r.files[n->index].git };
         icon(ctx, file_icon(n->label), x, y + (ROW_H - ICON_SIZE) / 2, s->c.dim);
         x += 20;
         if (*git) {
@@ -51,7 +52,7 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
         }
     }
     if (!n->fit || n->fit_w != right - x) {
-        if (!n->fit) n->fit = arena_get(&find.mem, strlen(n->label) + 4);
+        if (!n->fit) n->fit = arena_get(&t->mem, strlen(n->label) + 4);
         ui_fit(s->font, n->label, right - x, n->fit);
         n->fit_w = right - x;
     }
@@ -75,16 +76,29 @@ static void draw_row(void *ctx, sidebar *s, int i, double y, double width) {
     text(ctx, s->font, ui_shorten(s->font, n->note, right - x), x, ty, s->c.dim);
 }
 
-void rows_draw(void *ctx, sidebar *s, double y, double width, double height) {
-    action_row = -1;
-    find.view_h = (int)((height - y) / ROW_H) * ROW_H;
-    if (find.view_h < 0) find.view_h = 0;
-    rows_scroll_to(find.scroll);
-    int first = (int)(find.scroll / ROW_H + 0.5), fit = find.view_h / ROW_H;
-    find.scroll = first * ROW_H;
-    for (int i = first; i < find.nrows && i < first + fit; i++) draw_row(ctx, s, i, y + (i - first) * ROW_H, width);
-    if (find.nrows > fit && fit > 0) {
-        double len = fmax(find.view_h * fit / find.nrows, 12), at = y + (find.view_h - len) * first / (find.nrows - fit);
+void rows_draw(void *ctx, sidebar *s, tree *t, double y, double width, double height) {
+    t->action = -1;
+    t->view_h = (int)((height - y) / ROW_H) * ROW_H;
+    if (t->view_h < 0) t->view_h = 0;
+    rows_scroll_to(t, t->scroll);
+    int first = (int)(t->scroll / ROW_H + 0.5), fit = t->view_h / ROW_H;
+    t->scroll = first * ROW_H;
+    for (int i = first; i < t->nrows && i < first + fit; i++) draw_row(ctx, s, t, i, y + (i - first) * ROW_H, width);
+    if (t->nrows > fit && fit > 0) {
+        double len = fmax(t->view_h * fit / t->nrows, 12), at = y + (t->view_h - len) * first / (t->nrows - fit);
         fill(ctx, (rect){ width - 5, at, width - 2, at + len }, s->c.thumb);
     }
+}
+
+void rows_actions(void *ctx, sidebar *s, tree *t, double right, double y) {
+    ui_button(ctx, &s->k, (rect){ right - 48, y, right - 26, y + 22 }, t->flat ? ICON_TREE : ICON_LIST, A_TREE, t->flat ? "View as Tree" : "View as List", 0);
+    ui_button(ctx, &s->k, (rect){ right - 24, y, right - 2, y + 22 }, t->any_open ? ICON_COLLAPSE : ICON_EXPAND, A_COLLAPSE,
+              t->any_open ? "Collapse All" : "Expand All", t->r.nhits ? 0 : UI_DISABLED);
+}
+
+int rows_act(tree *t, int id) {
+    if (id == A_TREE) { t->flat ^= 1; t->dirty = 1; t->sel = -1; }
+    else if (id == A_COLLAPSE) rows_collapse_all(t);
+    else return 0;
+    return 1;
 }

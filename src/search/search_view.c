@@ -11,17 +11,10 @@ static void draw_field(void *ctx, sidebar *s, int i, rect r, double reserve, con
 }
 
 static void actions(void *ctx, sidebar *s, double right, double y) {
-    int none = find.r.nhits ? 0 : UI_DISABLED, idle = find.f[F_QUERY].len ? 0 : UI_DISABLED;
-    struct { int icon, id; const char *tip; int flags; } all[] = {
-        { ICON_REFRESH, A_REFRESH, "Refresh", idle },
-        { ICON_CLEAR, A_CLEAR, "Clear Search Results", idle },
-        { find.tree ? ICON_LIST : ICON_TREE, A_TREE, find.tree ? "View as List" : "View as Tree", 0 },
-        { find.any_open ? ICON_COLLAPSE : ICON_EXPAND, A_COLLAPSE, find.any_open ? "Collapse All" : "Expand All", none },
-    };
-    for (int i = 0; i < 4; i++) {
-        double x = right - (4 - i) * 24;
-        ui_button(ctx, &s->k, (rect){ x, y, x + 22, y + 22 }, all[i].icon, all[i].id, all[i].tip, all[i].flags);
-    }
+    int idle = find.f[F_QUERY].len ? 0 : UI_DISABLED;
+    ui_button(ctx, &s->k, (rect){ right - 96, y, right - 74, y + 22 }, ICON_REFRESH, A_REFRESH, "Refresh", idle);
+    ui_button(ctx, &s->k, (rect){ right - 72, y, right - 50, y + 22 }, ICON_CLEAR, A_CLEAR, "Clear Search Results", idle);
+    rows_actions(ctx, s, &find.t, right, y);
 }
 
 // A line of text that ends in a link, or continues with it below if narrow.
@@ -48,8 +41,9 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
         { ".*", "Use Regular Expression (Alt+R)", O_REGEX }, { "AB", "Preserve Case (Alt+P)", O_KEEP_CASE },
     };
     double right = width - PAD, y = STRIP_H + 8;
-    pthread_mutex_lock(&find.lock);
-    if (find.dirty) rows_build();
+    pthread_mutex_lock(&find.t.lock);
+    if (find.t.dirty) rows_build(&find.t);
+    find.t.replace = find.replacing;
     ui_begin(&search_ui);
     if (s->tabs_w + 4 * 24 + PAD < width) actions(ctx, s, right + 4, 6); // next to the tabs
     else { actions(ctx, s, right + 4, y - 4); y += 24; }
@@ -74,7 +68,7 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     }
     y += BOX_H + 4;
     if (find.replacing) {
-        ui_button(ctx, &s->k, (rect){ right - 22, y + 2, right, y + BOX_H - 2 }, ICON_REPLACE_ALL, A_REPLACE_ALL, "Replace All", find.r.nhits ? 0 : UI_DISABLED);
+        ui_button(ctx, &s->k, (rect){ right - 22, y + 2, right, y + BOX_H - 2 }, ICON_REPLACE_ALL, A_REPLACE_ALL, "Replace All", find.t.r.nhits ? 0 : UI_DISABLED);
         y += BOX_H + 4;
     }
     ui_button(ctx, &s->k, (rect){ right - 22, y, right, y + 16 }, ICON_MORE, A_DETAILS, "Toggle Search Details", 0);
@@ -94,14 +88,14 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
         }
         y += 2;
     } else y += 20;
-    if (*find.status) line_with_link(ctx, s, &y, right, find.status, find.r.nhits ? "Open in editor" : NULL, A_EDITOR, "Open Results in Editor");
+    if (*find.status) line_with_link(ctx, s, &y, right, find.status, find.t.r.nhits ? "Open in editor" : NULL, A_EDITOR, "Open Results in Editor");
     if (*find.undo) {
         ui_button(ctx, &s->k, (rect){ right - 18, y - 1, right, y + 17 }, ICON_CLOSE, A_UNDO_FORGET, "Keep Changes", 0);
         line_with_link(ctx, s, &y, right - 20, find.undo, "Undo", A_UNDO, "Restore the Files");
     }
-    rows_draw(ctx, s, y, width, height);
+    rows_draw(ctx, s, &find.t, y, width, height);
     ui_tooltip(ctx, &s->k, width, height);
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 static void act(int id) {
@@ -109,34 +103,28 @@ static void act(int id) {
     switch (id) {
     case A_REFRESH: find_start(); break;
     case A_CLEAR: find_clear(); find.focus = F_QUERY; break;
-    case A_TREE: find.tree ^= 1; find.dirty = 1; find.sel = -1; break;
-    case A_COLLAPSE: rows_collapse_all(); break;
     case A_DETAILS: find.details ^= 1; find.focus = find.details ? F_INCLUDE : F_QUERY; break;
-    case A_REPLACING: find.replacing ^= 1; find.dirty = 1; find.focus = find.replacing && find.f[F_QUERY].len ? F_REPLACE : F_QUERY; break;
+    case A_REPLACING: find.replacing ^= 1; find.t.dirty = 1; find.focus = find.replacing && find.f[F_QUERY].len ? F_REPLACE : F_QUERY; break;
     case A_REPLACE_ALL: find_replace_all(); break;
     case A_UNDO: undo_ask(); break;
     case A_UNDO_FORGET: undo_forget(); break;
     case A_EDITOR: find_in_editor(); break;
-    case A_ROW_REPLACE: rows_replace(action_row); break;
-    case A_ROW_DISMISS: rows_dismiss(action_row); break;
+    case A_ROW_REPLACE: find_replace_row(find.t.action); break;
+    case A_ROW_DISMISS: find_dismiss(find.t.action); break;
+    default: rows_act(&find.t, id);
     }
 }
 
 // x, y are relative to the side bar. Keyboard focus stays in the panel, so keys
 // never reach the editor by surprise; only opening a result for good gives it up.
 void search_click(double x, double y, uint32_t mods) {
-    static double last;
-    static int last_row = -1;
-    int id = ui_at(&search_ui, x, y), row = id >= A_ROW ? id - A_ROW : -1;
-    int twice = row >= 0 && row == last_row && now() - last < 0.4;
-    last = now();
-    last_row = twice ? -1 : row;
+    int id = ui_at(&search_ui, x, y);
     ui_press(&search_ui);
     if (id != find.focus) find_keep();
-    if (row >= 0) {
-        find.focus = F_LIST;
-        rows_activate(row, twice);
-    } else if (id >= 0 && id < NFIELDS) {
+    if (id >= A_ROW) find.focus = F_LIST;
+    if (rows_click(&find.t, id)) search_blur();
+    if (id >= A_ROW) return;
+    if (id >= 0 && id < NFIELDS) {
         field_press(&find.f[id], x, mods & M_SHIFT && find.focus == id);
         find.focus = id;
     }
@@ -147,5 +135,5 @@ void search_click(double x, double y, uint32_t mods) {
 }
 
 void search_wheel(event *e) {
-    rows_scroll_to(find.scroll + event_wheel(e) * 3 * ROW_H);
+    rows_scroll_to(&find.t, find.t.scroll + event_wheel(e) * 3 * ROW_H);
 }

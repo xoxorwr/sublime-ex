@@ -8,7 +8,7 @@ enum { MAX_BYTES = 256 << 20 }; // older batches go first; the latest is always 
 typedef struct { char *path, *old; size_t old_len, len; uint64_t hash; } saved; // len, hash: what we wrote
 struct batch { arena mem; saved *files; int n, matches; size_t bytes; batch *next; };
 typedef struct { batch *b; project proj; } job;
-static batch *latest, *asked; // guarded by find.lock
+static batch *latest, *asked; // guarded by find.t.lock
 
 static void notice(void) { // lock held
     batch *b = latest;
@@ -50,24 +50,24 @@ static void push(batch *b) { // lock held
 void undo_commit(batch *b, int matches) {
     if (!b->n) { arena_free(&b->mem); return; }
     b->matches = matches;
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     push(b);
     notice();
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 void undo_forget(void) {
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     while (latest) { batch *b = latest; latest = b->next; arena_free(&b->mem); }
     asked = NULL;
     notice();
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 void undo_ask(void) {
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     asked = latest;
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     if (asked) ipc_send("apply -1");
 }
 
@@ -103,7 +103,7 @@ static void *worker(void *arg) {
 
 void undo_confirmed(project proj) {
     job *j = NULL;
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     if (asked && asked == latest) { // a second click finds nothing asked for
         j = arena_get(&proj.mem, sizeof *j);
         *j = (job){ latest, proj };
@@ -112,7 +112,7 @@ void undo_confirmed(project proj) {
         find.done = 0;
         notice();
     }
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     if (j) start_thread(worker, j);
     else arena_free(&proj.mem);
     search_repaint();

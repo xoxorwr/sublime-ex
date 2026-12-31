@@ -11,8 +11,9 @@ from . import ipc
 ERROR, WARNING, NOTE = range(3)
 LOOKS = {ERROR: ("region.redish", "error", "--redish"), WARNING: ("region.yellowish", "warning", "--yellowish")}
 MAX_MARKS = 200  # in a file
-_lists = {}   # window: [[path, line, column or 0, kind, text]]
+_lists = {}   # window: [[path, line, column or 0, kind, text, whether it is from a language server, so of the text as it is now]]
 _texts = {}   # view: its messages at the ends of lines
+_marks = {}   # view: {problem: number of its mark}
 
 
 def _in(window):
@@ -50,23 +51,29 @@ def _place(view, line, col):
     return sublime.Region(at, at + len(re.match(r"\w+|\"[^\"]*\"|\s*\S", rest).group()))
 
 
-def decorate(view):
-    """Draw the problems of a file: underlined, marked in the gutter, and the message after the line."""
+def decorate(view, moved=True):
+    """Draw the problems of a file: underlined, marked in the gutter, and the message after the line. moved: those of the
+    last build are where their text is now; not if the file was read again."""
     if view.is_loading():
         return
+    old = _marks.get(view.id(), {}) if moved else {}
+    old = {key: view.get_regions("stmod_problem_%d" % n) for key, n in old.items()}
     texts, lines, marks = [], set(), 0
-    for i, (path, line, col, kind, text) in enumerate(_in(view.window())):
+    now = {}
+    for path, line, col, kind, text, live in _in(view.window()):
         if path != view.file_name() or kind == NOTE or marks == MAX_MARKS:
             continue
         scope, icon, color = LOOKS[kind]
-        place = _place(view, line, col)
+        key = line, col, kind, text
+        place = not live and next(iter(old.get(key, ())), None) or _place(view, line, col)
+        now[key] = marks
         view.add_regions("stmod_problem_%d" % marks, [place], scope, "Packages/stmod/icons/%s.png" % icon,
                          sublime.DRAW_NO_FILL | sublime.DRAW_NO_OUTLINE | sublime.DRAW_SQUIGGLY_UNDERLINE)
         marks += 1
-        if line in lines:
-            continue
-        lines.add(line)
         end = view.line(place).b
+        if end in lines:
+            continue
+        lines.add(end)
         room = int((view.viewport_extent()[0] - view.text_to_layout(end)[0]) / (view.em_width() or 8)) - 10  # or the file gets wider
         if room < 10:
             continue
@@ -76,8 +83,24 @@ def decorate(view):
     for i in range(marks, view.settings().get("stmod_problems", 0)):
         view.erase_regions("stmod_problem_%d" % i)
     view.settings().set("stmod_problems", marks)
+    _marks[view.id()] = now
     if texts or view.id() in _texts:
         _texts.setdefault(view.id(), sublime.PhantomSet(view, "stmod_problems")).update(texts)
+
+
+def modified(view):
+    """The message of a line that is being changed would be in the middle of the new text, and may not be true any more."""
+    texts = _texts.get(view.id())
+    if not texts or not texts.phantoms:
+        return
+    rows, left = {view.rowcol(r.b)[0] for r in view.sel()}, []
+    for p in texts.phantoms:
+        at = view.query_phantom(p.id)
+        if at and view.rowcol(at[0].a)[0] not in rows:
+            p.region = at[0]  # or it counts as another one
+            left.append(p)
+    if len(left) != len(texts.phantoms):
+        texts.update(left)
 
 
 def status(view):
@@ -92,6 +115,7 @@ def status(view):
 
 def closed(view):
     _texts.pop(view.id(), None)
+    _marks.pop(view.id(), None)
 
 
 def show(ident, index):
@@ -100,7 +124,7 @@ def show(ident, index):
     found = _in(window)
     if index >= len(found):
         return
-    path, line, col, kind, _ = found[index]
+    path, line, col, kind, *_ = found[index]
     view = window.find_open_file(path)
     if view and kind != NOTE:
         mark = sum(1 for p in found[:index] if p[0] == path and p[3] != NOTE)

@@ -10,5 +10,16 @@
     { "caption": "Run: Debug or Continue", "command": "stmod_run" },
     { "caption": "Run: Stop", "command": "stmod_run", "args": { "what": "stop" } },
     { "caption": "Run: Restart", "command": "stmod_run", "args": { "what": "restart" } },
-    { "caption": "Run: Toggle Breakpoint", "command": "stmod_breakpoint" }
+    { "caption": "Run: Toggle Breakpoint", "command": "stmod_breakpoint" },
+    { "caption": "Goto Implementation", "command": "stmod_goto", "args": { "what": "implementation" } },
+    { "caption": "Goto Type Definition", "command": "stmod_goto", "args": { "what": "typeDefinition" } },
+    { "caption": "Goto Declaration", "command": "stmod_goto", "args": { "what": "declaration" } },
+    { "caption": "Find All References", "command": "stmod_references" },
+    { "caption": "Rename Symbol", "command": "stmod_rename" },
+    { "caption": "Fix Error", "command": "stmod_fix" },
+    { "caption": "Format File", "command": "stmod_format" },
+    { "caption": "Language Servers: Show Parameters", "command": "stmod_parameters" },
+    { "caption": "Language Servers: Restart", "command": "stmod_language_servers" },
+    { "caption": "Preferences: Sublime Ex Settings", "command": "edit_settings", "args": {
+        "base_file": "${packages}/stmod/sublime-ex.sublime-settings", "default": "{\n\t\"lsp\": {\n\t\t$0\n\t}\n}\n" } }
 ]

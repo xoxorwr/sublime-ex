@@ -23,6 +23,8 @@ typedef struct board {
     int errors, warnings;
     int chosen, reveal;             // chosen: -1 if none; reveal: scroll to it
     a_build builds[MAX_BUILDS]; int nbuilds;
+    unsigned live;                  // the bits that are language servers
+    arena notes_mem; char **notes; int nnotes; // what is wrong with the servers
     int untold;                     // the plugin does not have this list yet
     ui_state ui;
     scroller at;

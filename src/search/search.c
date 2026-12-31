@@ -1,15 +1,10 @@
 #include "search.h"
 #include "keys.h"
 #include "git.h"
-#include "hashes.h"
+#include "keep_case.h"
 #include "os.h"
 #include "str.h"
 #include "undo.h"
-
-search_state find = {
-    .lock = PTHREAD_MUTEX_INITIALIZER, .sel = -1, .focus = -1, .tree = 1, .opts = { [O_IGNORE] = 1 },
-};
-void *active_win;
 
 request request_now(void) {
     request q = { .gen = find.gen };
@@ -23,86 +18,96 @@ static hashes dismissed; // matches, to hide them again when a replace refreshes
 static uint64_t match_hash(const char *path, const char *text, int from) { return hash_text(hash_text(hash_bytes(0, &from, sizeof from), path), text); }
 int find_dismissed(const char *path, const char *text, int from) { return dismissed.n && hashes_have(&dismissed, match_hash(path, text, from)); }
 
-void find_dismiss(hit *h) {
-    if (h->gone) return;
-    file *f = &find.r.files[h->file];
-    hashes_put(&dismissed, match_hash(f->path, find.r.lines[h->src].text, h->from), 1);
-    h->gone = 1;
-    f->left--;
+static void dismissing(tree *t, const hit *h) { hashes_put(&dismissed, match_hash(t->r.files[h->file].path, t->r.lines[h->src].text, h->from), 1); }
+
+// What a match becomes, or NULL if we are not replacing or cannot tell. In scratch.
+static char *replacement(tree *t, const hit *h) {
+    const char *to = find.f[F_REPLACE].s, *raw = t->r.lines[h->src].text + h->from;
+    if (!find.replacing || !*to) return NULL;
+    if (h->cut || (find.opts[O_REGEX] && !(to = h->with))) return NULL;
+    char *out = find.opts[O_KEEP_CASE] ? keep_case(&scratch, raw, h->to - h->from, to) : arena_copy(&scratch, to, strlen(to));
+    for (char *c = out; *c; c++) if ((unsigned char)*c < 0x20) *c = ' ';
+    return out;
+}
+
+search_state find = {
+    .t = { .lock = PTHREAD_MUTEX_INITIALIZER, .sel = -1, .becomes = replacement, .dismissing = dismissing, .dismiss = "Dismiss (Delete)" },
+    .focus = -1, .opts = { [O_IGNORE] = 1 },
+};
+void *active_win;
+
+void find_dismiss(int row) {
+    rows_dismiss(&find.t, row);
+    pthread_mutex_lock(&find.t.lock);
+    find_count();
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 void find_count(void) {
-    int n = 0, files = 0;
-    for (int i = 0; i < find.r.nfiles; i++) { n += find.r.files[i].left; files += find.r.files[i].left > 0; }
+    int files, n = rows_left(&find.t, &files);
     if (!n) snprintf(find.status, sizeof find.status, "No results");
     else snprintf(find.status, sizeof find.status, "%d%s result%s in %d file%s", n, find.stopped ? "+" : "", n == 1 ? "" : "s", files, files == 1 ? "" : "s");
 }
 
 void find_start(void) {
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     find.gen++;
     find.keep = dismissed.n = 0;
     git_cancel();
     if (!find.f[F_QUERY].len) {
-        results_free(&find.r);
-        find.dirty = 1;
+        results_free(&find.t.r);
+        find.t.dirty = 1;
         find.status[0] = 0;
     }
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     run_search();
 }
 
 void find_again(void) {
     int n = dismissed.n;
     find_start();
-    pthread_mutex_lock(&find.lock); // the plugin's answer cannot get ahead of this
+    pthread_mutex_lock(&find.t.lock); // the plugin's answer cannot get ahead of this
     find.keep = 1;
     dismissed.n = n;
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 void find_toggle(int o) {
     find.opts[o] ^= 1;
-    if (o == O_KEEP_CASE) find.dirty = 1;
+    if (o == O_KEEP_CASE) find.t.dirty = 1;
     else find_start();
 }
 
 void find_clear(void) {
     for (int i = 0; i < NFIELDS; i++) memset(&find.f[i], 0, sizeof find.f[i]);
-    rows_forget_folders();
+    rows_forget_folders(&find.t);
     find_start();
-}
-
-void find_open_hit(int h, int preview) {
-    pthread_mutex_lock(&find.lock);
-    if (h >= 0 && h < find.r.nhits)
-        ipc_send("open %d %d %d %s", preview, find.r.hits[h].line, find.r.hits[h].col, find.r.files[find.r.hits[h].file].path);
-    pthread_mutex_unlock(&find.lock);
 }
 
 // The list can be long, so it goes through a file.
 void find_in_editor(void) {
     char path[200];
-    pthread_mutex_lock(&find.lock);
-    FILE *out = find.r.nhits ? temp_file(path, sizeof path) : NULL;
+    pthread_mutex_lock(&find.t.lock);
+    FILE *out = find.t.r.nhits ? temp_file(path, sizeof path) : NULL;
     if (out) {
         fprintf(out, "Search results for \"%s\"\n", find.f[F_QUERY].s);
-        for (int i = 0, src = -1, in = -1; i < find.r.nhits; i++) {
-            hit *h = &find.r.hits[i];
+        for (int i = 0, src = -1, in = -1; i < find.t.r.nhits; i++) {
+            hit *h = &find.t.r.hits[i];
             if (h->gone) continue;
-            if (h->file != in) fprintf(out, "\n%s:\n", find.r.files[in = h->file].path);
-            const char *text = find.r.lines[h->src].text;
+            if (h->file != in) fprintf(out, "\n%s:\n", find.t.r.files[in = h->file].path);
+            const char *text = find.t.r.lines[h->src].text;
             if (h->src != src) fprintf(out, "%5d: %.*s\n", h->line, (int)strcspn(text, "\r"), text);
             src = h->src;
         }
         fclose(out);
         if (!ipc_send("editor %s\n%s", path, find.f[F_QUERY].s)) remove(path);
     }
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
 }
 
 static int do_repaint(void *unused) { (void)unused; sidebar_repaint_all(); return 0; }
 static int do_show(void *str) { // with the text to look for, if any
+    sidebar_blur();
     sidebar_show_mode(active_win, MODE_SEARCH);
     if (*(char *)str) {
         field_select_all(&find.f[F_QUERY]);

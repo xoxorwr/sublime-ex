@@ -8,10 +8,11 @@ A UI mod for Sublime Text.
 
 - [Search](docs/feat-search.md): search and replace in the project
 - [Run](docs/feat-run.md): build, run and debug
-- [Problems](docs/feat-problems.md): errors and warnings of your builds
+- [Problems](docs/feat-problems.md): errors and warnings
 
 **Editor**
 
+- [Language servers](docs/feat-lsp.md): completion, hover, definitions, rename
 - [Find](docs/feat-find.md): find and replace per view
 - [Splits](docs/feat-splits.md): drag tabs to split
 

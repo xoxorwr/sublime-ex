@@ -1,5 +1,4 @@
 """The Run tab: targets from the project file, breakpoints, and marks where programs are paused."""
-import html
 import json
 import os
 import re
@@ -21,7 +20,6 @@ FORMATTERS = (
 _points = {}   # folder of the project: {path: [[line, on, condition]]}
 _marks = {}    # window: [[path, line, whether it is the chosen program]]
 _running = {}  # window: how many programs
-_hovered = None  # view, position, text
 _texts = {}  # view: {line: its text}, for the lines with a breakpoint
 _due = {}  # breakpoints to move with their text: what to call
 
@@ -432,11 +430,7 @@ def gutter_line(view, event):
 # From the hook
 
 def marks(text):
-    global _hovered
     data = json.loads(text)
-    if _hovered:  # that value may have changed
-        sublime.View(_hovered[0]).hide_popup()
-        _hovered = None
     window, at = data["window"], data["at"]
     old = {m[0] for m in _marks.get(window, [])}
     _running[window], _marks[window] = data["running"], at
@@ -449,27 +443,17 @@ def marks(text):
             decorate(view)
 
 
-def hover(view, point):
-    """Ask for the value of what is under the mouse, with what it is a part of: a->b.c"""
+def ask_value(view, point):
+    """Ask for the value of what is under the mouse, with what it is a part of: a->b.c. Returns its text."""
     word = view.word(point)
     window = view.window()
     if not window or not _marks.get(window.id()) or view.match_selector(point, "comment | string") or not re.match(r"[^\W\d]", view.substr(word)):
-        return
+        return None
     before = view.substr(sublime.Region(view.line(point).a, word.a))
     owner = re.search(r"(?:\w+(?:\[\w+\])*(?:\.|->|::))*$", before).group()
-    ipc.send("G H %d %d %s" % (window.id(), view.id(), owner + view.substr(word)))
-    global _hovered
-    _hovered = (view.id(), word.a, owner + view.substr(word))
-
-
-def answer(text):
-    ident, _, data = text.partition(" ")
-    if not _hovered or _hovered[0] != int(ident):
-        return
-    data, view = json.loads(data), sublime.View(int(ident))
-    look = "<body style='margin:4px 8px'><b>%s</b> %s <i>%s</i></body>"
-    view.show_popup(look % tuple(html.escape(t) for t in (_hovered[2], data["value"], data["type"])),
-                    sublime.HIDE_ON_MOUSE_MOVE_AWAY, _hovered[1], 900)
+    what = owner + view.substr(word)
+    ipc.send("G H %d %d %s" % (window.id(), view.id(), what))
+    return what
 
 
 def running():

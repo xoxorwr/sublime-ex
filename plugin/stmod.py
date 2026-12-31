@@ -7,7 +7,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import finder, ipc, panes, problems, runner, terminals
+from .lib import complete, finder, hover, ipc, names, panes, parameters, problems, runner, terminals
 
 
 def project(window):
@@ -135,16 +135,28 @@ def handle(msg):
     elif kind == "problem":
         problems.show(*map(int, rest.split()))
     elif kind == "marks":
+        hover.value_changed()
         runner.marks(rest)
     elif kind == "point":
         what, line, path = rest.split(" ", 2)
         runner.point(what, int(line), path)
     elif kind == "hover":
-        runner.answer(rest)
+        hover.value(rest)
     elif kind == "saving":
         runner.save(int(rest))
     elif kind == "targets":
         runner.edit_targets(window)
+    elif kind == "chosen":
+        complete.chosen(int(rest))
+    elif kind == "rename":
+        names.apply_rename(rest)
+    elif kind == "code_go":
+        complete.go(int(rest))
+    elif kind == "call_over":
+        parameters.hide()
+    elif kind == "lsp_settings":
+        sublime.run_command("edit_settings", {"base_file": "${packages}/%s/sublime-ex.sublime-settings" % __package__,
+                                              "default": '{\n\t"lsp": {\n\t\t$0\n\t}\n}\n'})
     elif kind == "url":
         webbrowser.open(rest)
     elif kind == "seek":
@@ -249,18 +261,19 @@ class StmodFindEvents(sublime_plugin.EventListener):
 class StmodRunEvents(sublime_plugin.EventListener):
     def on_hover(self, view, point, zone):
         if zone == sublime.HOVER_TEXT:
-            runner.hover(view, point)
+            hover.start(view, point)
 
     def on_modified(self, view):
         runner.modified(view)
+        problems.modified(view)
 
     def on_reload(self, view):
         runner.reloaded(view)
-        problems.decorate(view)
+        problems.decorate(view, moved=False)
 
     def on_revert(self, view):
         runner.reloaded(view)
-        problems.decorate(view)
+        problems.decorate(view, moved=False)
 
     def on_close(self, view):
         runner.closed(view)

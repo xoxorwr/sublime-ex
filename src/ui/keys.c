@@ -1,4 +1,5 @@
 #include "keys.h"
+#include "references.h"
 #include "search.h"
 #include "sidebar.h"
 #include "sublime.h"
@@ -13,7 +14,7 @@ void keys_check(void *win) {
     if (focus_is_ours(win) || !wanted(win)) return;
     if (!panel_is_docking(win)) panel_blur(win);
     // A file shown while going through the results, or by the debugger, takes the focus but not the keys.
-    int shown = is_sheet_text(host_focus(win)) && (search_is_browsing() || !search_has_focus());
+    int shown = is_sheet_text(host_focus(win)) && (search_is_browsing() || !search_has_focus()) && !references_is_typing();
     if (sidebar_has_focus() && !shown) { sidebar_blur(); sidebar_repaint_all(); }
 }
 

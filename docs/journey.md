@@ -19,14 +19,15 @@ split with a drop preview.
 |---|---|
 | `src/core/` | data and text helpers. No Sublime, no OS calls |
 | `src/ui/` | tab strip, panes, drag to split, widgets, icons, palette |
-| `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters |
+| `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters; and the References tab, with the same rows (`tree.h`) |
 | `src/term/` | the terminal: session, drawing, input, links; shown by the panel (`panel.c`) or a Sublime tab (`tab.c`) |
 | `src/run/` | the Run tab: sessions, debuggers, panel |
 | `src/problems/` | the Problems tab: reads what compilers print, keeps the list, draws it |
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
-| `plugin/` | Sublime API calls only; keep all other logic in C |
+| `src/code/` | the code panels at the completion list and at a call |
+| `plugin/` | Sublime API calls only; keep all other logic in C. Except the language client, see there |
 
 Memory: things that go away together share an arena (`core/arena.h`): a result set, the rows, a search,
 a replace, an undo step. An object can be in its own arena; `arena_free` allows that. Text needed only
@@ -246,6 +247,27 @@ Later, maybe: values at line ends, pausing all when one stops, following child p
 - The list goes to the plugin in a file, as it can be longer than a message. The marks move with the text, so the plugin
   knows where a problem is now (`show`).
 - Sublime does not ask plugins about a key's `context` while a terminal has the keys, so `view.c` handles F8 and the debugger's keys itself (`sometimes`).
+
+## Language servers
+`plugin/lib/lsp.py` talks to a server, `language.py` keeps servers and files in step; `complete`, `parameters`, `hover`, `names`
+(references, rename, symbols) and `colors` are what one sees. In Python, unlike the rest: nearly every step reads or changes a view,
+and it needs only pipes and JSON, which are the same on every system. C draws, and has the lists (Problems, Search).
+- The completion list is Sublime's. The API does not tell which entry is chosen, so `host_completion` reads it from the list; ours are
+  commands with a number (`stmod_complete`). `code.c` draws the panel next to it.
+- A row is `labelDetails` as the protocol says: `detail` right after the label, `description` at the right edge. Sublime draws a row
+  in one color, so `row_draw` lets it draw the name only and adds the rest, dim (`filter_label_control`, `AT_ROW_TEXT`).
+- Protocol: `A` panels, `B L` errors, `B N` notes, `R` references or a rename, `I` what became of it; back come `chosen`, `code_go`, `call_over`, `rename`.
+- The code of an entry: servers do not tell where it is, so we ask for the symbol by name and compare scope and parameters.
+  If several fit, the text of the server is shown.
+- `goto_definition` and `goto_reference` are overridden by classes with their names, so menu and keys stay Sublime's.
+- An error from a server and the same one from a build are one line. A server's errors go when it says so, a build's with the next build.
+- Servers name no places to rename without a new name: we ask with a made-up one, then again with the real one.
+- Colors: a region colors text only if the scheme's rule has a background too, hence `_wanted`.
+- `pathname2url` has a `//` of its own since Python 3.14. A file with two addresses is two files to a server.
+- Hidden output panels fire selection events: skip views with `element()`. Set `region` of phantoms before updating them, or they double.
+- clangd reads headers from disk: after a rename its errors in other files go only once the headers are saved.
+- dls needs a `dls.json` with `importPaths` to look into other files.
+Tests: `test/lsp.sh`.
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

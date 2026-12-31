@@ -80,6 +80,7 @@ void set_bounds(void *ctl, rect r);
 void mark_layout(void *ctl);
 char *window_editor(void *ctl);    // the control that fills the window this one is in
 char *editor_panes(void *editor); // the control that holds all panes
+rect host_room(void *win);        // where they are in the window
 void *host_focus(void *win);      // the control that gets the keys
 void focus_take(void *win);       // from the file, for a part of ours: to the status bar, which has no use for it
 int focus_is_ours(void *win);     // whether it is still there
@@ -101,6 +102,14 @@ int is_label(void *ctl); // check before the two below: other controls hold garb
 int is_heading(void *ctl); // a label too
 void *label_font(void *label);
 uint32_t label_color(void *label);
+
+// The completion list that is open in a window, or NULL.
+void *host_completions(void *win);
+const char *host_completion(void *list, size_t *len); // what the chosen entry inserts, or its command; NULL if there is none
+int host_hook_rows(ctl_draw_fn *draw, ctl_draw_fn **orig);
+const char *host_row(void *row, size_t *len); // the text of one of its rows, NULL if it is in another list. Without a zero byte
+void host_row_cut(void *row, size_t len);     // to draw only so much of it, for a while
+void *host_row_font(void *row, int i);        // of its character i, -1: of what does not match. NULL before the first drawing
 
 // Search: Sublime's own Find in Files. All on the main thread; the callbacks come later.
 typedef struct { const char *path, *text; } unsaved_file;

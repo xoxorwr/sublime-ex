@@ -66,6 +66,7 @@ typedef struct session {
     frame *frames; int nframes, frame;
     const char *reason;
     var *vars, *watched, **asked; int nasked; // asked: whose parts were
+    var *hovered; int hover_view; // what is under the mouse, in which view
     hashes values, before;   // of variables at this stop and at the last
     hashes opened;           // variables whose parts are shown
     hashes lost;             // breakpoints it has no code for
@@ -109,6 +110,7 @@ struct workspace {
 extern session *sessions; // of all windows
 extern workspace *workspaces;
 workspace *run_in(void *win);  // made when first asked for
+void *run_window(int id);      // by the plugin's number, NULL if it is not known
 void run_closed(void *win);    // after its terminals are
 void run_target(workspace *w, const target *t, int debug);
 void run_build(workspace *w, const target *t); // only what it builds first

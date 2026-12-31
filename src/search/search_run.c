@@ -35,17 +35,17 @@ void run_search(void) {
 }
 
 static void drop(void) { // lock held
-    results_free(&find.r);
-    find.dirty = 1;
+    results_free(&find.t.r);
+    find.t.dirty = 1;
     if (find.keep) return;
-    find.scroll = 0;
-    find.sel = -1;
+    find.t.scroll = 0;
+    find.t.sel = -1;
 }
 
 static int found(void *data, const found_line *l) {
     job *j = data;
-    results *r = &find.r;
-    pthread_mutex_lock(&find.lock);
+    results *r = &find.t.r;
+    pthread_mutex_lock(&find.t.lock);
     if (!j->count) drop(); // the old results stay visible until now
     results_line(r, l->path, l->number, l->text);
     file *f = &r->files[r->nfiles - 1];
@@ -56,8 +56,8 @@ static int found(void *data, const found_line *l) {
         h->gone = find_dismissed(f->path, l->text, h->from);
         f->left -= h->gone;
     }
-    find.dirty = 1;
-    pthread_mutex_unlock(&find.lock);
+    find.t.dirty = 1;
+    pthread_mutex_unlock(&find.t.lock);
     if (now() - j->shown > 0.05) { j->shown = now(); search_repaint(); }
     return j->count < MAX_MATCHES;
 }
@@ -69,13 +69,13 @@ static void *mark(void *gen) {
 }
 
 static void finish(job *j, const char *problem, int stopped) {
-    pthread_mutex_lock(&find.lock);
+    pthread_mutex_lock(&find.t.lock);
     if (!j->count) drop();
     find.stopped = stopped;
     find.done = j->req.gen;
     if (problem) snprintf(find.status, sizeof find.status, "%s", problem);
     else find_count();
-    pthread_mutex_unlock(&find.lock);
+    pthread_mutex_unlock(&find.t.lock);
     search_repaint();
     if (j->count) start_thread(mark, (void *)(intptr_t)j->req.gen);
     arena_free(&j->proj.mem);

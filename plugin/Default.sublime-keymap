@@ -19,5 +19,14 @@
     { "keys": ["ctrl+shift+f5"], "command": "stmod_run", "args": { "what": "restart" }, "context": [{ "key": "stmod_running" }] },
     // Only while there are problems.
     { "keys": ["f8"], "command": "stmod_problem", "context": [{ "key": "stmod_problems" }] },
-    { "keys": ["shift+f8"], "command": "stmod_problem", "args": { "forward": false }, "context": [{ "key": "stmod_problems" }] }
+    { "keys": ["shift+f8"], "command": "stmod_problem", "args": { "forward": false }, "context": [{ "key": "stmod_problems" }] },
+    // Only in files that a language server knows.
+    { "keys": ["ctrl+r"], "command": "stmod_symbols", "context": [{ "key": "stmod_symbols", "operand": "file" }] },
+    { "keys": ["ctrl+shift+r"], "command": "stmod_symbols", "args": { "project": true }, "context": [{ "key": "stmod_symbols", "operand": "project" }] },
+    // Only while a completion of a language server is chosen in the list.
+    { "keys": ["ctrl+space"], "command": "stmod_details", "context": [{ "key": "stmod_details" }] },
+    // Only while the parameters of a call are shown, and not the completions.
+    { "keys": ["up"], "command": "stmod_parameters", "args": { "forward": false }, "context": [{ "key": "stmod_overloads" }] },
+    { "keys": ["down"], "command": "stmod_parameters", "args": { "forward": true }, "context": [{ "key": "stmod_overloads" }] },
+    { "keys": ["escape"], "command": "stmod_parameters", "args": { "hide": true }, "context": [{ "key": "stmod_parameters" }, { "key": "auto_complete_visible", "operand": false }] }
 ]
