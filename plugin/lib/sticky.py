@@ -157,7 +157,7 @@ def _show(view):
 
 def changed(view, wait=150):
     """Look at it again, once nothing changed for a moment."""
-    if view.id() in _soon or view.element() or view.settings().get("is_widget"):
+    if view.id() in _soon or view.element() or view.settings().get("is_widget") or "STMOD_HOOK_SOCKET" not in os.environ:
         return
     _soon.add(view.id())
 
