@@ -4,13 +4,18 @@ Build, run and debug the programs of a project from the side bar.
 
 ![Run and debug](screenshot-run.png)
 
-Add them to the project file:
+In the project file, `build_systems` are Sublime's own, and `run` lists the programs. The + in the Run tab adds an example.
 
 ```json
+"build_systems":
+[
+    { "name": "server", "target": "stmod_build", "shell_cmd": "make server" },
+    { "name": "client", "target": "stmod_build", "shell_cmd": "make client" }
+],
 "run":
 [
-    { "name": "server", "build": "make server", "cmd": "./server --port 4000" },
-    { "name": "client", "build": "make client", "cmd": "./client localhost" },
+    { "name": "server", "build": "server", "cmd": "./server --port 4000" },
+    { "name": "client", "build": "client", "cmd": "./client localhost" },
     { "name": "both", "start": ["server", "client"] }
 ]
 ```
@@ -18,8 +23,8 @@ Add them to the project file:
 | | |
 |---|---|
 | `cmd` | the program to run |
-| `build` | runs first |
-| `dir` | folder to run in |
+| `build` | name of the build system to run first |
+| `working_dir` | folder to run in |
 | `start` | other targets to start together |
 | `debugger` | `lldb-dap` (default), `gdb`, or another [DAP](https://microsoft.github.io/debug-adapter-protocol/) debugger |
 | `launch` | settings for the debugger |
@@ -34,3 +39,6 @@ Click next to a line number to add a breakpoint.
 | F10, F11, Shift+F11 | step over, into, out |
 | Ctrl+Shift+F5 | restart |
 | Shift+F5 | stop |
+
+Ctrl+B and Ctrl+Shift+B build as always in Sublime, which needs the project to be open (Project > Open Project).
+With `"target": "stmod_build"` that runs in the terminal, and errors show in [Problems](feat-problems.md).

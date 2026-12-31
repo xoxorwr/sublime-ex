@@ -1,9 +1,14 @@
 {
     "folders": [{ "path": "." }],
+    "build_systems":
+    [
+        { "name": "server", "target": "stmod_build", "shell_cmd": "cc -g -o server server.c" },
+        { "name": "client", "target": "stmod_build", "shell_cmd": "cc -g -o client client.c" }
+    ],
     "run":
     [
-        { "name": "server", "build": "cc -g -o server server.c", "cmd": "./server --port 4000" },
-        { "name": "client", "build": "cc -g -o client client.c", "cmd": "./client localhost" },
+        { "name": "server", "build": "server", "cmd": "./server --port 4000" },
+        { "name": "client", "build": "client", "cmd": "./client localhost" },
         { "name": "both", "start": ["server", "client"] }
     ]
 }

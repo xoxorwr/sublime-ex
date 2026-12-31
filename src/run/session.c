@@ -41,7 +41,8 @@ static void check_over(session *s) {
     s->values = s->before = s->lost = (hashes){ 0 };
     s->placed = NULL;
     s->nplaced = 0;
-    say(s, arena_text(&scratch, s->stopping > 0 ? "\r\n\x1b[2m[stopped]\x1b[0m\r\n" : "\r\n\x1b[2m[%s %d]\x1b[0m\r\n", s->building ? "build failed:" : "ended with", s->status));
+    char *how = s->stopping > 0 ? "stopped" : s->only_build && !s->building ? "built" : arena_text(&scratch, "%s %d", s->building ? "build failed:" : "ended with", s->status);
+    say(s, arena_text(&scratch, "\r\n\x1b[2m[%s]\x1b[0m\r\n", how));
     set_state(s, S_ENDED);
     int again = s->again;
     s->again = s->give_up = 0;
@@ -447,9 +448,9 @@ static void debug(session *s) {
 
 // Its program
 
-static int shell_run(session *s, const char *command) {
+static int shell_run(session *s, const char *command, const char *dir) {
     char *argv[] = { "/bin/sh", "-c", (char *)command, NULL };
-    if (term_run(s->term, argv, NULL, s->t.dir)) return 1;
+    if (term_run(s->term, argv, NULL, dir)) return 1;
     complain(s, command, "could not start");
     s->status = 1;
     return 0;
@@ -457,9 +458,10 @@ static int shell_run(session *s, const char *command) {
 
 static void go(session *s) { // built, or nothing to build
     s->building = 0;
+    if (s->only_build) { check_over(s); return; }
     if (s->debug) { debug(s); return; }
     set_state(s, S_RUNNING);
-    if (!shell_run(s, s->t.cmd)) check_over(s);
+    if (!shell_run(s, s->t.cmd, s->t.dir)) check_over(s);
 }
 
 static void on_program(void *owner, int gone) {
@@ -494,18 +496,19 @@ session *session_new(const char *name, workspace *w) {
     return NULL;
 }
 
-void session_aim(session *s, const target *t, int debug) {
+void session_aim(session *s, const target *t, int how) {
     arena *a = &s->target_mem;
     char **argv = NULL;
     int n = 0;
     arena_empty(a);
 #define COPY(x) arena_copy(a, t->x, strlen(t->x))
-    s->t = (target){ .name = COPY(name), .build = COPY(build), .cmd = COPY(cmd), .dir = COPY(dir), .launch = COPY(launch), .program = COPY(program), .problem = COPY(problem) };
+    s->t = (target){ .name = COPY(name), .build = COPY(build), .build_dir = COPY(build_dir), .cmd = COPY(cmd), .dir = COPY(dir), .launch = COPY(launch), .program = COPY(program), .problem = COPY(problem) };
 #undef COPY
     for (char **from = t->debugger; from && *from; from++) arena_add(a, argv, n) = arena_copy(a, *from, strlen(*from));
     arena_add(a, argv, n) = NULL;
     s->t.debugger = argv;
-    s->debug = debug;
+    s->debug = how == HOW_DEBUG;
+    s->only_build = how == HOW_BUILD;
 }
 
 static void begin(session *s) {
@@ -514,8 +517,8 @@ static void begin(session *s) {
     if ((s->building = *s->t.build != 0)) {
         say(s, arena_text(&scratch, "\x1b[2m$ %s\x1b[0m\r\n", s->t.build));
         set_state(s, S_BUILDING);
-        problems_build(s->term, s->in->win, s->t.dir);
-        if (!shell_run(s, s->t.build)) { problems_built(s->term); check_over(s); }
+        problems_build(s->term, s->in->win, s->t.build_dir);
+        if (!shell_run(s, s->t.build, s->t.build_dir)) { problems_built(s->term); check_over(s); }
         return;
     }
     go(s);

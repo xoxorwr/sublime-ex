@@ -199,6 +199,11 @@ Tests: `test/find*.sh`; bind ctrl+f and ctrl+h as in `feat-find.md` in OUTDIR's 
 breakpoints (as regions, so they move with the text) and marks lines. We speak DAP (Debug Adapter Protocol, JSON over
 a pipe) to a debugger program, so languages and systems are its concern. The plugin writes the whole `launch` request.
 
+- Building is Sublime's: build systems, Ctrl+B, its list. Ours is only what it lacks: the programs to start (`run`), each with
+  the name of a build system. Both in one list was tried and dropped, as it needed exceptions for what only builds or only runs.
+- `"target": "stmod_build"` makes Sublime call us with the settings of a build system, but not its name. It runs in a session
+  that only builds (`build` in `run.c`).
+- Sublime reads build systems only from an open project; the Run tab also finds the project file of a folder.
 - Each session has its own debugger process, connection, terminal and arenas; what belongs to one stop is in
   `session.stop`, and replies are tagged with the number of the stop so that late ones are dropped.
 - A session lives as long as its terminal tab: an ended one is hidden, and used again for the same target.

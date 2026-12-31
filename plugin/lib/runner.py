@@ -59,10 +59,22 @@ def debugger(target):
     return [path] + argv[1:], "" if os.path.isfile(path) else "%s is not installed" % argv[0]
 
 
-def resolve(target, folder):
+def command(system, folder):
+    """What a build system of Sublime runs, and where."""
+    build = system.get("shell_cmd") or system.get("cmd") or ""
+    build = build if isinstance(build, str) else shlex.join(build)
+    env = "".join("export %s=%s; " % (k, shlex.quote(v)) for k, v in (system.get("env") or {}).items())
+    return env + build, os.path.normpath(os.path.join(folder, os.path.expanduser(system.get("working_dir", ""))))
+
+
+def resolve(target, folder, systems):
     """What the hook needs of a target."""
-    folder = os.path.normpath(os.path.join(folder, os.path.expanduser(target.get("dir", ""))))
-    out = {"name": target["name"], "dir": folder, "build": target.get("build", ""), "cmd": target.get("cmd", ""),
+    first = target.get("build", "")
+    if first and first not in systems:
+        raise ValueError('there is no build system with the name "%s"' % first)
+    build, build_dir = command(systems[first], folder) if first else ("", "")
+    folder = os.path.normpath(os.path.join(folder, os.path.expanduser(target.get("working_dir", ""))))
+    out = {"name": target["name"], "dir": folder, "build": build, "build_dir": build_dir, "cmd": target.get("cmd", ""),
            "start": target.get("start", [])}
     if out["start"]:
         return out
@@ -91,18 +103,33 @@ def targets(window):
     if not path or not os.path.isfile(path):
         return [], ""
     found = []
+    folder, file = os.path.split(path)
+    known = {"project": path, "project_path": folder, "project_name": file, "project_base_name": os.path.splitext(file)[0], "folder": folder}
+    known.update(window.extract_variables())
     try:
         with open(path, encoding="utf-8") as f:
-            listed = sublime.decode_value(f.read()).get("run", [])
-    except (OSError, ValueError, AttributeError) as e:
-        return [], "%s: %s" % (os.path.basename(path), e)
+            data = sublime.expand_variables(sublime.decode_value(f.read()) or {}, known)
+        systems = {b.get("name"): dict(b, **b.get(sublime.platform(), {})) for b in data.get("build_systems", [])}
+        listed = data.get("run", [])
+    except (OSError, ValueError, AttributeError, TypeError) as e:
+        return [], "%s: %s" % (file, e)
     for t in listed:
         try:
-            found.append(resolve(t, os.path.dirname(path)))
+            found.append(resolve(t, folder, systems))
         except (KeyError, TypeError, AttributeError, ValueError) as e:
             name = t.get("name", "?") if isinstance(t, dict) else t
             return found, "Target %s: %s" % (name, "it needs a name" if isinstance(e, KeyError) else e)
     return found, ""
+
+
+def build(window, system):
+    """Sublime builds something and leaves it to us."""
+    view = window.active_view()
+    folder = home(window) or os.path.dirname(view and view.file_name() or "") or os.path.expanduser("~")
+    what, where = command(system, folder)
+    send(window)
+    if what:
+        ipc.send("G B " + json.dumps({"build": what, "dir": where}))
 
 
 def edit_targets(window):
@@ -144,7 +171,7 @@ def named(path, pattern, other):
 
 
 def first_target(folder):
-    """A target to start from, as text. Comments show what else there is, as few will look for it elsewhere."""
+    """A build system, if one is found, and a target to start from, as text. Comments show what else there is, as few will look for it elsewhere."""
     name = os.path.basename(folder) or "app"
     build, cmd, extra = "", "./" + name, []
     has = {n for n in ("build.zig", "Cargo.toml", "dub.json", "dub.sdl", "CMakeLists.txt", "Makefile")
@@ -165,29 +192,37 @@ def first_target(folder):
         build = "make"
     lines = ['"name": %s,' % json.dumps(name), '"cmd": %s,' % json.dumps(cmd)]
     if build:
-        lines.append('"build": %s,  // runs first; without it, build before you debug' % json.dumps(build))
+        lines.append('"build": %s,  // the build system to run first' % json.dumps(name))
     lines += extra
-    if not build:
-        lines.append('// "build": "make",    to run first, so that you debug what you see')
     if not extra:
-        lines.append('// "debugger": "gdb",  instead of lldb')
-    lines.append('// "dir": "bin",       folder to run in')
+        lines.append('// "debugger": "gdb",     instead of lldb')
+    lines.append('// "working_dir": "bin",  folder to run in')
     if not extra:
         lines += ["", "// If strings or arrays look odd, give lldb a formatter for your language."]
         lines += ["// " + f for f in FORMATTERS]
         lines.append('// "launch": { "initCommands": ["command script import /path/to/formatter.py"] },')
-    return '"run":\n\t[\n\t\t{\n' + "".join(("\t\t\t" + l if l else "") + "\n" for l in lines) + "\t\t}\n\t]"
+    return build and entry(['"name": %s,' % json.dumps(name), '"target": "stmod_build",  // errors go to the Problems tab',
+                            '"shell_cmd": %s,' % json.dumps(build)]), entry(lines)
+
+
+def entry(lines):
+    return "\n\t\t{\n" + "".join(("\t\t\t" + l if l else "") + "\n" for l in lines) + "\t\t}"
 
 
 def insert_target(view, edit, empty):
-    text = first_target(os.path.dirname(view.file_name()))
+    build, run = first_target(os.path.dirname(view.file_name()))
     if empty:
-        view.insert(edit, 0, '{\n\t"folders":\n\t[\n\t\t{ "path": "." }\n\t],\n\t' + text + "\n}\n")
-    else:
-        at = view.find(r"\{", 0).b
+        view.insert(edit, 0, '{\n\t"folders":\n\t[\n\t\t{ "path": "." }\n\t]\n}\n')
+    for key, text in (("run", run), ("build_systems", build)):
+        if not text:
+            continue
+        listed = view.find(r'"%s"\s*:\s*\[' % key, 0)
+        if listed.a < 0:
+            text = '\n\t"%s":\n\t[%s\n\t]' % (key, text)
+        at = listed.b if listed.a >= 0 else view.find(r"\{", 0).b
         rest = view.substr(sublime.Region(at, view.size())).strip()
-        view.insert(edit, at, "\n\t" + text + ("" if rest.startswith("}") else ","))
-    at = view.find(r'(?<="cmd": ")[^"]*', 0)
+        view.insert(edit, at, text + ("" if rest[:1] in "]}" else ","))
+    at = view.find(r'(?<="cmd": ")[^"]*', view.find(r'"run"\s*:', 0).b)
     view.sel().clear()
     view.sel().add(at)
     view.show(at)

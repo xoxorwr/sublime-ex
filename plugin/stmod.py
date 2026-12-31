@@ -381,6 +381,16 @@ class StmodRunCommand(sublime_plugin.WindowCommand):
         return loaded() and (runner.running() or what == "continue")
 
 
+class StmodBuildCommand(sublime_plugin.WindowCommand):
+    """The "target" of a build system that is to run in the terminal; its settings are the arguments."""
+
+    def run(self, **args):
+        runner.build(self.window, args)
+
+    def is_enabled(self, **args):
+        return loaded()
+
+
 class StmodBreakpointCommand(sublime_plugin.TextCommand):
     """Adds a breakpoint at the caret, or removes the one there."""
 

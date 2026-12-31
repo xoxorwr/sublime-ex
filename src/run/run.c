@@ -104,7 +104,7 @@ static target *target_named(workspace *w, const char *name) {
 }
 
 // Goes to the terminal it had before, or to one of its own if that one is still running.
-static void start_one(workspace *w, const target *t, int debug) {
+static void start_one(workspace *w, const target *t, int how) {
     session *s = NULL, **end = &sessions;
     char name[64];
     for (int i = 1; i < 100; i++) {
@@ -118,12 +118,20 @@ static void start_one(workspace *w, const target *t, int debug) {
         while (*end) end = &(*end)->next;
         *end = s;
     }
-    session_aim(s, t, debug);
+    session_aim(s, t, how);
     session *before = w->chosen;
     session_start(s);
-    if (s->state != S_ENDED && count(w, S_BUILDING) == 1) w->targets_folded = 1; // make room
-    if (s->state != S_ENDED && (!before || before->state != S_PAUSED)) run_choose(w, s);
+    if (how != HOW_BUILD && s->state != S_ENDED && count(w, S_BUILDING) == 1) w->targets_folded = 1; // make room
+    if (s->state != S_ENDED && (!before || (how != HOW_BUILD && before->state != S_PAUSED))) run_choose(w, s);
     else { panel_show(w->win, s->term); run_marks(w, 0); }
+}
+
+// Sublime builds something: in one terminal, instead of what is still being built there.
+static void build(workspace *w, json *what) {
+    target t = { .name = "Build", .build = json_text(what, "build"), .build_dir = json_text(what, "dir"), .cmd = "", .dir = "", .launch = "", .program = "", .problem = "" };
+    for (session *s = sessions; s; s = s->next)
+        if (s->in == w && s->only_build && s->state != S_ENDED) { session_aim(s, &t, HOW_BUILD); session_restart(s); return; }
+    start_one(w, &t, HOW_BUILD);
 }
 
 void run_target(workspace *w, const target *t, int debug) {
@@ -162,7 +170,7 @@ static setup read_setup(arena mem, json *all) {
     new.file = json_text(all, "file");
     new.problem = json_text(all, "problem");
     for (json *j = list ? list->first : NULL; j; j = j->next) {
-        target t = { json_text(j, "name"), json_text(j, "build"), json_text(j, "cmd"), json_text(j, "dir"), .problem = json_text(j, "problem") };
+        target t = { json_text(j, "name"), json_text(j, "cmd"), json_text(j, "dir"), json_text(j, "build"), json_text(j, "build_dir"), .problem = json_text(j, "problem") };
         json *launch = json_get(j, "launch"), *part;
         int n = 0;
         t.program = json_text(launch, "program");
@@ -235,6 +243,12 @@ static int on_message(void *arg) {
     char *msg = arg;
     int id, view, at;
     if (*msg == 'D') { if (active_win) run_do(run_in(active_win), msg + 1); return 0; }
+    if (*msg == 'B') {
+        arena mem = { 0 };
+        if (active_win) build(run_in(active_win), json_read(&mem, msg + 1));
+        arena_free(&mem);
+        return 0;
+    }
     if (*msg == 'V') { for (workspace *w = workspaces; w; w = w->next) if (w->id == atoi(msg + 1)) session_saved(w); return 0; }
     if (*msg != 'H') { set_up(msg + 1); return 0; }
     if (sscanf(msg + 1, "%d %d %n", &id, &view, &at) != 2) return 0;
@@ -245,9 +259,9 @@ static int on_message(void *arg) {
 int run_is_on(void *win) { return win && count(run_in(win), S_BUILDING); }
 
 // "G S json": the targets and breakpoints of a window. "G D what": see run_do.
-// "G H window view text": what is its value. "G V window": its files are saved.
+// "G B json": build this. "G H window view text": what is its value. "G V window": its files are saved.
 int run_message(char *m) {
     if (*m != 'G') return 0;
-    if ((m[2] == 'S' || m[2] == 'D' || m[2] == 'H' || m[2] == 'V') && m[3] == ' ') { m[3] = m[2]; post(on_message, m + 3); }
+    if ((m[2] == 'S' || m[2] == 'B' || m[2] == 'D' || m[2] == 'H' || m[2] == 'V') && m[3] == ' ') { m[3] = m[2]; post(on_message, m + 3); }
     return 1;
 }

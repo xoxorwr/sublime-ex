@@ -16,7 +16,8 @@
 #include "ui.h"
 
 typedef struct {
-    const char *name, *build, *cmd, *dir;
+    const char *name, *cmd, *dir;
+    const char *build, *build_dir; // what comes first, "" if nothing
     char **debugger;     // its program and arguments
     const char *launch;  // JSON without the braces: what it is to start
     char **start; int nstart; // names of the targets that this one stands for
@@ -51,7 +52,7 @@ typedef struct session {
     arena mem;               // this itself
     target t; arena target_mem;
     char name[64];           // "client", "client 2"
-    int debug, state, status; // status: what it returned
+    int debug, only_build, state, status; // status: what it returned
     int stopping, again;     // 1: asked to end, -1: ending by itself; and to start once more then
     double give_up;          // when to end its debugger, 0: never
     int building, waiting;   // waiting: for the plugin to save files
@@ -73,7 +74,8 @@ typedef struct session {
 
 // session.c
 session *session_new(const char *name, workspace *w); // ended; NULL: no room
-void session_aim(session *s, const target *t, int debug); // when it has ended
+enum { HOW_RUN, HOW_DEBUG, HOW_BUILD }; // build: and no more
+void session_aim(session *s, const target *t, int how);
 void session_start(session *s); // when it has ended
 void session_saved(workspace *w); // the files are
 void session_stop(session *s);

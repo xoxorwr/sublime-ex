@@ -1,7 +1,11 @@
 {
 	"folders": [{ "path": "." }],
+	"build_systems":
+	[
+		{ "name": "app", "target": "stmod_build", "shell_cmd": "cc -g -Wall -o app a.c b.c" }
+	],
 	"run":
 	[
-		{ "name": "app", "cmd": "./app", "build": "cc -g -Wall -o app a.c b.c" }
+		{ "name": "app", "build": "app", "cmd": "./app" }
 	]
 }

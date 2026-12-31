@@ -21,7 +21,7 @@ void problems_draw(sidebar *s, void *ctx, double width, double height) {
     ui_begin(&b->ui);
     list l = rows_begin(s, ctx, &b->at, STRIP_H, width, height);
     l.y += 6;
-    if (!b->n) row_note(&l, "None. Errors and warnings of builds in the Run tab show here.", c->dim);
+    if (!b->n) row_note(&l, "None. Errors and warnings of builds show here.", c->dim);
     for (int f = 0; f < b->nfiles; f++) {
         problem_file *file = &b->files[f];
         row h = row_next(&l, FILE_ID + f, 0, file->path);
