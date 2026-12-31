@@ -3,6 +3,7 @@
 #include "keys.h"
 #include "os.h"
 #include "panes.h"
+#include "problems.h"
 #include "run.h"
 #include "search.h"
 #include "sidebar.h"
@@ -13,7 +14,7 @@ static int over_panel(void *win, void *pane, double x, double y, rect *out) {
     return tab_in_front(pane) && panel_landing(win, x, y, out);
 }
 
-static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !widget_message(msg)) search_message(msg); }
+static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !problems_message(msg) && !widget_message(msg)) search_message(msg); }
 
 static void on_draw(void *win, void *ctx) {
     static int done;
@@ -40,7 +41,7 @@ static int on_event(void *win, event *e) {
     if (ours < 0) ours = widget_event(win, e);
     if (ours < 0) ours = tab_event(win, e);
     if (ours < 0) ours = sidebar_event(win, e);
-    if (type == EV_CLOSED) run_closed(win);
+    if (type == EV_CLOSED) { run_closed(win); problems_closed(win); }
     if (input) keys_settle(win); // before Sublime gets it
     return ours >= 0 ? ours : drag_event(win, e);
 }

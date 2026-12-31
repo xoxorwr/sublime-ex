@@ -1,4 +1,5 @@
 #include "term.h"
+#include "problems.h"
 
 static void set(term *t, GhosttyTerminalOption o, const void *v) { ghostty_terminal_set(t->vt, o, v); }
 
@@ -94,7 +95,7 @@ static int take(void *arg) { // main thread: show what came in
     }
     static const char clear[] = "\x1b[H\x1b[2J\x1b[3J";
     int skip = n && t->keep && n >= sizeof clear - 1 && !memcmp(s, clear, sizeof clear - 1) ? sizeof clear - 1 : 0;
-    if (n) { t->keep = 0; ghostty_terminal_vt_write(t->vt, (const uint8_t *)s + skip, n - skip); }
+    if (n) { t->keep = 0; ghostty_terminal_vt_write(t->vt, (const uint8_t *)s + skip, n - skip); problems_output(t, s, n); }
     free(s);
     if (!naming) after(200, update_names);
     naming = 1;
@@ -204,6 +205,7 @@ void term_close(term *t) {
     *at = t->next;
     term_let_go(t);
     view_forget(t);
+    problems_built(t);
     pthread_mutex_lock(&t->lock);
     t->closed = 1;
     // Whoever comes last frees it: us, or the `take` that is still to run.

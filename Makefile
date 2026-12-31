@@ -5,10 +5,10 @@ LIBDIR ?= $(PREFIX)/lib
 SUBLIME_DIR ?= /opt/sublime_text
 # Set this to use a libghostty-vt you built yourself: lib/libghostty-vt.a, include/ and LICENSE.
 GHOSTTY_DIR ?= build/ghostty
-# core: data and text. ui, search, widget, term, run: the interface. host: Sublime's binary. os: the system.
-DIRS := core ui search widget term run host os
+# core: data and text. ui, search, widget, term, run, problems: the interface. host: Sublime's binary. os: the system.
+DIRS := core ui search widget term run problems host os
 OS := src/os/posix.c src/os/linux.c
-PORTABLE := src/main.c $(wildcard $(foreach d,core ui search widget term run,src/$(d)/*.c))
+PORTABLE := src/main.c $(wildcard $(foreach d,core ui search widget term run problems,src/$(d)/*.c))
 SRC := $(PORTABLE) $(wildcard src/host/*.c) $(OS)
 OBJ := $(SRC:src/%.c=build/%.o)
 GHOSTTY := $(GHOSTTY_DIR)/lib/libghostty-vt.a

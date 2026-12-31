@@ -16,5 +16,8 @@
     { "keys": ["f11"], "command": "stmod_run", "args": { "what": "stepIn" }, "context": [{ "key": "stmod_running" }] },
     { "keys": ["shift+f11"], "command": "stmod_run", "args": { "what": "stepOut" }, "context": [{ "key": "stmod_running" }] },
     { "keys": ["shift+f5"], "command": "stmod_run", "args": { "what": "stop" }, "context": [{ "key": "stmod_running" }] },
-    { "keys": ["ctrl+shift+f5"], "command": "stmod_run", "args": { "what": "restart" }, "context": [{ "key": "stmod_running" }] }
+    { "keys": ["ctrl+shift+f5"], "command": "stmod_run", "args": { "what": "restart" }, "context": [{ "key": "stmod_running" }] },
+    // Only while there are problems.
+    { "keys": ["f8"], "command": "stmod_problem", "context": [{ "key": "stmod_problems" }] },
+    { "keys": ["shift+f8"], "command": "stmod_problem", "args": { "forward": false }, "context": [{ "key": "stmod_problems" }] }
 ]

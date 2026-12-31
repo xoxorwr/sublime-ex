@@ -1,5 +1,6 @@
 // A terminal on screen, the same in the panel and in a tab: grid, scrollbar, input.
 #include "palette.h"
+#include "problems.h"
 #include "search.h"
 #include "term.h"
 #include <math.h>
@@ -113,6 +114,10 @@ int view_key(term *t, event *e) {
         if (mods & M_SUPER || (mods & (M_CTRL | M_SHIFT)) == (M_CTRL | M_SHIFT) || (mods && k.key == '`' && mods != M_SHIFT) ||
             (mods & M_CTRL && k.key == K_TAB) || (mods & (M_CTRL | M_ALT) && k.key >= K_F1 && k.key < K_F1 + 15) ||
             k.key == K_F1 + 10 || k.key >= K_MODIFIERS) return -1;
+        if (k.key == K_F1 + 7 && !(mods & ~M_SHIFT) && !term_mode(t, GHOSTTY_MODE_ALT_SCREEN_SAVE) && problems_any(active_win)) {
+            problems_message(mods & M_SHIFT ? "B -" : "B +"); // Sublime does not ask the plugin about F8 unless a file has the keys
+            return 1;
+        }
     }
     int res = term_key(t, e);
     return event_type(e) == EV_KEY && !k.pressed ? -1 : res;

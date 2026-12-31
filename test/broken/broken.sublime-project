@@ -1,0 +1,7 @@
+{
+	"folders": [{ "path": "." }],
+	"run":
+	[
+		{ "name": "app", "cmd": "./app", "build": "cc -g -Wall -o app a.c b.c" }
+	]
+}

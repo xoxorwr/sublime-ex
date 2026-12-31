@@ -22,6 +22,7 @@ split with a drop preview.
 | `src/search/` | the search panel: state / run / filters / replace / rows / keyboard / view, undo, history, git letters |
 | `src/term/` | the terminal: session, drawing, input, links; shown by the panel (`panel.c`) or a Sublime tab (`tab.c`) |
 | `src/run/` | the Run tab: sessions, debuggers, panel |
+| `src/problems/` | the Problems tab: reads what compilers print, keeps the list, draws it |
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
@@ -224,6 +225,17 @@ It runs the program itself and sends its output as events, so the program has no
 
 `STMOD_TEST_DAP=1` logs all messages. Tests: `test/run*.sh`; each says what its FOLDER needs.
 Later, maybe: values at line ends, pausing all when one stops, following child processes.
+
+## Problems tab
+`read.c` finds problems in raw output, `problems.c` keeps a list per window, `plugin/lib/problems.py` marks them in files.
+- Only builds of the Run tab count (`problems_build` to `problems_built`): the project says what a build is. Reading all
+  terminals was tried and dropped, as it has to guess what is a build, and of which project.
+- Only a file that exists counts, looked up from where the build runs and the folders `make` says it enters.
+- D prints no column: it is taken from the `^` two lines below. Rust has the place on the next line, Go no "error".
+- `make check` reads samples of what real compilers print. Tests: `problems.sh`; `test/broken` has the errors.
+- The list goes to the plugin in a file, as it can be longer than a message. The marks move with the text, so the plugin
+  knows where a problem is now (`show`).
+- Sublime does not ask plugins about a key's `context` while a terminal has the keys, so `view_key` handles F8 itself.
 
 ## Testing
 `make && test/render.sh none|opengl OUTDIR` (Xephyr, throwaway config).

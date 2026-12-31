@@ -1,4 +1,5 @@
 #include "sidebar.h"
+#include "problems.h"
 #include "run.h"
 #include "search.h"
 #include "ui.h"
@@ -6,7 +7,7 @@
 
 enum { MAX_BARS = 32 };
 static const struct { int icon; const char *name; } modes[MODES] = {
-    { ICON_FOLDER, "Files" }, { ICON_SEARCH, "Search" }, { ICON_RUN_DEBUG, "Run and Debug" },
+    { ICON_FOLDER, "Files" }, { ICON_SEARCH, "Search" }, { ICON_RUN_DEBUG, "Run and Debug" }, { ICON_WARNING, "Problems" },
 };
 static ui_state tabs = { .hot = -1, .repaint = sidebar_repaint_all };
 static void *tabs_win; // with the mouse
@@ -83,18 +84,24 @@ static void box_draw(void *box, void *ctx) {
     s->win = cur_win;
     sidebar_style(s, bg);
     if (!s->bold || !s->font) return;
-    double width = bounds(box)->r - bounds(box)->l, pad = fmax(3, fmin(11, floor((width / MODES - ICON_SIZE) / 2)));
+    board *b = problems_in(s->win);
+    int count = b->errors ? b->errors : b->warnings;
+    char *shown = !count ? "" : count > 99 ? "99+" : arena_text(&scratch, "%d", count);
+    double width = bounds(box)->r - bounds(box)->l, more = count ? ceil(ui_width(s->font, shown)) + 3 : 0;
+    double pad = fmax(0, fmin(11, floor(((width - more) / MODES - ICON_SIZE) / 2)));
     s->tab_w = ICON_SIZE + 2 * pad;
-    s->tabs_w = MODES * s->tab_w;
+    s->tabs_w = MODES * s->tab_w + more;
     for (int i = 0; i < MODES; i++) {
-        rect r = { i * s->tab_w, 0, (i + 1) * s->tab_w, STRIP_H - 1 };
+        rect r = { i * s->tab_w, 0, i == MODES - 1 ? s->tabs_w : (i + 1) * s->tab_w, STRIP_H - 1 };
         if (s->hover == i + 1) fill(ctx, r, s->c.row);
         icon(ctx, modes[i].icon, r.l + pad, (STRIP_H - ICON_SIZE) / 2, s->mode == i ? s->c.fg : s->c.dim);
         if (s->mode == i) fill(ctx, (rect){ r.l + pad - 4, STRIP_H - 3, r.r - pad + 4, STRIP_H - 1 }, s->c.accent);
     }
+    text(ctx, s->font, shown, s->tabs_w - pad - more + 3, floor((STRIP_H - shape(s->font, "0")->h) / 2), b->errors ? s->c.git_conflict : s->c.git_changed);
     fill(ctx, (rect){ 0, STRIP_H - 1, width, STRIP_H }, s->c.border);
     if (s->mode == MODE_SEARCH) search_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
     if (s->mode == MODE_RUN) run_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
+    if (s->mode == MODE_PROBLEMS) problems_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
 }
 
 void sidebar_draw_tip(void *win, void *ctx) {
@@ -104,7 +111,7 @@ void sidebar_draw_tip(void *win, void *ctx) {
         rect up = *bounds(parent(s->box)), b = *bounds(s->box);
         double x = up.l + b.l, y = up.t + b.t;
         ui_begin(&tabs);
-        for (int k = 0; k < MODES; k++) ui_area((rect){ x + k * s->tab_w, y, x + (k + 1) * s->tab_w, y + STRIP_H }, k, modes[k].name);
+        for (int k = 0; k < MODES; k++) ui_area((rect){ x + k * s->tab_w, y, x + (k == MODES - 1 ? s->tabs_w : (k + 1) * s->tab_w), y + STRIP_H }, k, modes[k].name);
         ui_tooltip(ctx, &s->k, up.r, up.b);
     }
 }
@@ -140,16 +147,16 @@ int sidebar_event(void *win, event *e) {
         rect b = *bounds(s->box);
         double x = m.x - bounds(up)->l - b.l, y = m.y - bounds(up)->t - b.t;
         int search = s->mode == MODE_SEARCH, ours = s->mode != MODE_FILES;
-        ui_state *ui = search ? &search_ui : &run_in(win)->ui;
+        ui_state *ui = search ? &search_ui : s->mode == MODE_RUN ? &run_in(win)->ui : &problems_in(win)->ui;
         // Leave the right edge to Sublime: that is the resize handle.
         int in = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (ours ? b.b - b.t : STRIP_H);
-        int tab = in && y < STRIP_H && x < s->tabs_w ? (int)(x / s->tab_w) + 1 : 0;
+        int tab = in && y < STRIP_H && x < s->tabs_w ? (int)fmin(x / s->tab_w, MODES - 1) + 1 : 0;
         if (type == EV_MOTION) { tabs_win = win; ui_move(&tabs, m.x, m.y); }
         else ui_press(&tabs);
         if (tab != s->hover) { s->hover = tab; repaint(win); }
         if (type == EV_MOTION && ours && pressed != s->box && ui_move(ui, in ? x : -1, in ? y : -1)) repaint(win);
         if (type == EV_WHEEL && in && ours) {
-            if (search) search_wheel(e); else run_wheel(win, e);
+            if (search) search_wheel(e); else rows_wheel(s->mode == MODE_RUN ? &run_in(win)->at : &problems_in(win)->at, e);
             repaint(win);
             return 1;
         }
@@ -166,6 +173,7 @@ int sidebar_event(void *win, event *e) {
             else if (search) search_click(x, y, m.mods);
         }
         if (s->mode == MODE_RUN && !tab) run_click(win, x, y, m);
+        if (s->mode == MODE_PROBLEMS && !tab) problems_click(win, x, y, m);
         repaint(win);
         return 1;
     }

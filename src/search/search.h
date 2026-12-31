@@ -12,7 +12,7 @@
 #include "sidebar.h"
 #include <pthread.h>
 
-enum { ROW_H = 22, F_LIST = NFIELDS }; // F_LIST: focus is on the results
+enum { F_LIST = NFIELDS }; // F_LIST: focus is on the results
 
 enum { N_DIR, N_FILE, N_HIT };
 typedef struct {

@@ -8,6 +8,7 @@ A UI mod for Sublime Text.
 
 - [Search](docs/feat-search.md): search and replace in the project
 - [Run](docs/feat-run.md): build, run and debug
+- [Problems](docs/feat-problems.md): errors and warnings of your builds
 
 **Editor**
 

@@ -7,7 +7,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import finder, ipc, panes, runner, terminals
+from .lib import finder, ipc, panes, problems, runner, terminals
 
 
 def project(window):
@@ -129,6 +129,11 @@ def handle(msg):
         terminals.close(int(rest))
         if kind == "dock":
             sublime.set_timeout(lambda: ipc.send("K "), 50)  # its pane may close too
+    elif kind == "problems":
+        ident, _, path = rest.partition(" ")
+        problems.update(int(ident), path)
+    elif kind == "problem":
+        problems.show(*map(int, rest.split()))
     elif kind == "marks":
         runner.marks(rest)
     elif kind == "point":
@@ -206,10 +211,12 @@ class StmodColors(sublime_plugin.EventListener):
     def on_activated(self, view):
         refresh_colors()  # the system may have switched between light and dark
         runner.send()
+        problems.status(view)
 
     def on_load(self, view):
         send_colors(view)
         runner.decorate(view)
+        problems.decorate(view)
 
 
 class StmodPanes(sublime_plugin.EventListener):
@@ -249,12 +256,15 @@ class StmodRunEvents(sublime_plugin.EventListener):
 
     def on_reload(self, view):
         runner.reloaded(view)
+        problems.decorate(view)
 
     def on_revert(self, view):
         runner.reloaded(view)
+        problems.decorate(view)
 
     def on_close(self, view):
         runner.closed(view)
+        problems.closed(view)
 
     def on_post_save(self, view):
         if view.file_name().endswith(".sublime-project"):
@@ -271,8 +281,9 @@ class StmodRunEvents(sublime_plugin.EventListener):
         return "stmod_nothing"
 
     def on_query_context(self, view, key, operator, operand, match_all):
-        if key == "stmod_running":
-            return runner.running() == (operand if operator == sublime.OP_EQUAL else not operand)
+        has = {"stmod_running": runner.running, "stmod_problems": lambda: problems.any_in(view.window() or sublime.active_window())}.get(key)
+        if has:
+            return has() == (operand if operator == sublime.OP_EQUAL else not operand)
 
 
 class StmodNothingCommand(sublime_plugin.TextCommand):
@@ -335,6 +346,16 @@ class StmodSearchCommand(sublime_plugin.WindowCommand):
 
     def is_enabled(self):
         return loaded()
+
+
+class StmodProblemCommand(sublime_plugin.WindowCommand):
+    """Go to the next problem, or to the one before."""
+
+    def run(self, forward=True):
+        problems.step(forward)
+
+    def is_enabled(self, **args):
+        return loaded() and problems.any_in(self.window)
 
 
 class StmodTerminalCommand(sublime_plugin.WindowCommand):

@@ -1,5 +1,6 @@
 #include "run.h"
 #include "os.h"
+#include "problems.h"
 #include "str.h"
 
 enum { MAX_FRAMES = 100, MAX_PARTS = 200, SETTLE_MS = 150 };
@@ -469,6 +470,7 @@ static void on_program(void *owner, int gone) {
         run_gone(s);
         return;
     }
+    problems_built(s->term);
     if (s->building || !s->debug) s->status = pty_status(s->term->shell);
     if (s->building && !s->status && !s->stopping) { go(s); return; }
     if (s->dap && !s->stopping) { // the debugger tells what it returned, so give it a moment
@@ -512,7 +514,8 @@ static void begin(session *s) {
     if ((s->building = *s->t.build != 0)) {
         say(s, arena_text(&scratch, "\x1b[2m$ %s\x1b[0m\r\n", s->t.build));
         set_state(s, S_BUILDING);
-        if (!shell_run(s, s->t.build)) check_over(s);
+        problems_build(s->term, s->in->win, s->t.dir);
+        if (!shell_run(s, s->t.build)) { problems_built(s->term); check_over(s); }
         return;
     }
     go(s);

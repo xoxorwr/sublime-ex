@@ -4,6 +4,7 @@
 #include "hashes.h"
 #include "json.h"
 #include "keep_case.h"
+#include "read.h"
 #include "search.h"
 #include "str.h"
 #include <assert.h>
@@ -91,7 +92,41 @@ static void jsons(void) {
 
 static void type(const char *s) { find.f[F_REPLACE] = (field){ 0 }; find_type(F_REPLACE, s); }
 
+// What compilers print, colors included. Each problem is given as "kind path line:col text".
+static char heard[4000];
+static void hear(void *arg, const found *f) {
+    (void)arg;
+    if (f->kind == P_COLUMN) sprintf(heard + strlen(heard), "^%d|", f->col);
+    else sprintf(heard + strlen(heard), "%c %s %d:%d %s|", "EWN"[f->kind], f->path, f->line, f->col, f->text);
+}
+static void read_as(const char *out, const char *want) {
+    static reading r;
+    for (int size = 1; size < 2000; size = size * 7 + 3) { // it arrives in pieces
+        reading_reset(&r);
+        *heard = 0;
+        for (size_t i = 0, n = strlen(out); i < n; i += size) reading_feed(&r, out + i, n - i < size ? n - i : size, hear, NULL);
+        if (strcmp(heard, want)) { fprintf(stderr, "wanted %s\n   got %s\n", want, heard); abort(); }
+    }
+}
+static void compilers(void) {
+    read_as("\033[01m\033[Ka.c:\033[m\033[K In function 'main':\r\n\033[01m\033[Ka.c:6:7:\033[m\033[K \033[01;31m\033[Kerror: \033[m\033[Kno member\r\n"
+            "    6 |     x.y = 1;\r\n      |       ^\r\na.c:3:6: note: declared here\r\na.c:5:21: warning: unused [\033]8;;https://x.y/z\a-Wunused\033]8;;\a]\r\n",
+            "E a.c 6:7 no member|N a.c 3:6 declared here|W a.c 5:21 unused [-Wunused]|");
+    read_as("/usr/bin/ld: /tmp/x.o: in function `main':\n/x/l.c:2:(.text+0x5): undefined reference to `nope'\ncollect2: error: ld returned 1 exit status\n",
+            "E /x/l.c 2:0 undefined reference to `nope'|");
+    read_as("\033[1mapp.d(8): \033[1;31mError: \033[mno property\r\n    p.heath = 1;\r\n     ^\r\n\033[1mapp.d(2): \033[1;31m       \033[mdid you mean\r\n"
+            "app.d(11,8): Deprecation: old\nMakefile:12: *** missing separator.  Stop.\n",
+            "E app.d 8:0 no property|^6|N app.d 2:0 did you mean|W app.d 11:8 old|E Makefile 12:0 missing separator.  Stop.|");
+    read_as("error[E0308]: mismatched types\n --> src/m.rs:3:18\n  |\nwarning: unused\n  --> m.rs:1:1\nerror: aborting due to 1 previous error\n",
+            "E src/m.rs 3:18 mismatched types|W m.rs 1:1 unused|");
+    read_as("./m.go:3:2: not Go yet\n# m\n./m.go:4:2: undefined: foo\n", "E ./m.go 4:2 undefined: foo|");
+    read_as("/x/m.odin(4:11) Error: Cannot convert \nm.zig:5:5: error: use of x\nsrc/a.ts(3,5): error TS2304: Cannot find\n",
+            "E /x/m.odin 4:11 Cannot convert|E m.zig 5:5 use of x|E src/a.ts 3:5 Cannot find|");
+    read_as("[INFO] [ app.d:94 ] pack: 366 errors\n12:30:45: started\n[1/9] error\r[2/9] a.c\r\nsee localhost:4000: ok\n(3) error: x\n:4: error: y\n", "");
+}
+
 int main(void) {
+    compilers();
     cased("NEEDLE", "pin", "PIN"); cased("needle", "Pin", "pin"); cased("Needle", "pin", "Pin");
     cased("needleBox", "PinBox", "pinBox"); cased("12", "pin", "pin"); cased("Foo-BAR", "one-two", "One-TWO");
     cased("FOO_bar", "one_two", "ONE_two"); cased("FOO_BAR", "onetwo", "ONETWO"); cased("", "Pin", "Pin");

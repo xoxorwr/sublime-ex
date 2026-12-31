@@ -5,6 +5,8 @@
     { "caption": "Terminal: Show", "command": "stmod_terminal" },
     { "caption": "Terminal: Hide", "command": "stmod_terminal", "args": { "hide": true } },
     { "caption": "Terminal: New", "command": "stmod_terminal", "args": { "new": true } },
+    { "caption": "Problems: Next", "command": "stmod_problem" },
+    { "caption": "Problems: Previous", "command": "stmod_problem", "args": { "forward": false } },
     { "caption": "Run: Debug or Continue", "command": "stmod_run" },
     { "caption": "Run: Stop", "command": "stmod_run", "args": { "what": "stop" } },
     { "caption": "Run: Restart", "command": "stmod_run", "args": { "what": "restart" } },

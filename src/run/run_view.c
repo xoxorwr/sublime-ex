@@ -3,7 +3,7 @@
 #include "search.h"
 #include <math.h>
 
-enum { PAD = 10, BAR = 36, BASE = 22, STEP = 16, NAME = 18 }; // rows: icons at BASE and STEP more for each level, names NAME after them
+enum { BAR = 36 };
 enum { C_NONE, C_FOLD, C_EDIT, C_RUN, C_DEBUG, C_DO, C_SESSION, C_THREAD, C_FRAME, C_VAR, C_POINT, C_POINT_ON, C_POINT_EDIT, C_POINT_REMOVE, C_WATCH, C_UNWATCH, C_FIELD };
 static workspace *in; // the window that is drawn or clicked
 static int sessions_folded, vars_folded, watch_folded, points_folded;
@@ -16,49 +16,10 @@ static int click(int what, const void *p, int n) {
     return in->nclicks++;
 }
 
-typedef struct { void *ctx; sidebar *s; double y, top, end, width; } list; // where the next row goes
-
-typedef struct { rect r; double ty, right; int seen, hot; } row;
-static row next_row(list *l, int id, int selected, const char *tip) {
-    row w = { .r = { 0, l->y, l->width - 6, l->y + ROW_H }, .right = l->width - 12 };
-    l->y += ROW_H;
-    w.seen = w.r.t >= l->top && w.r.b <= l->end;
-    if (!w.seen) return w;
-    w.hot = ui_hot(w.r);
-    w.ty = floor(w.r.t + (ROW_H - shape(l->s->font, "Ag")->h) / 2);
-    if (selected) fill(l->ctx, w.r, l->s->c.row);
-    else if (w.hot && id >= 0) fill(l->ctx, w.r, l->s->c.hover);
-    ui_area(w.r, id, tip);
-    return w;
-}
-static void guides(list *l, const row *w, double x) { // under what a row at x is part of
-    for (double g = BASE; w->seen && g < x; g += STEP) fill(l->ctx, (rect){ g + 7, w->r.t, g + 8, w->r.b }, l->s->c.guide);
-}
-static void row_icon(list *l, const row *w, int id, double x, uint32_t c) {
-    if (w->seen) icon(l->ctx, id, x, w->r.t + (ROW_H - ICON_SIZE) / 2, c);
-}
-static double row_text(list *l, const row *w, const char *s, double x, uint32_t c) { // returns where it ends
-    if (!w->seen || x >= w->right) return x;
-    char *fit = ui_shorten(l->s->font, s, w->right - x);
-    text(l->ctx, l->s->font, fit, x, w->ty, c);
-    return x + ui_width(l->s->font, fit);
-}
-static void row_end(list *l, row *w, const char *s, uint32_t c) { // at the right
-    if (!w->seen) return;
-    double x = floor(w->right - ui_width(l->s->font, s));
-    text(l->ctx, l->s->font, s, x, w->ty, c);
-    w->right = x - 8;
-}
-static void row_button(list *l, row *w, int icon_id, int id, const char *tip) {
-    if (!w->seen) return;
-    ui_button(l->ctx, &l->s->k, (rect){ w->right - 20, w->r.t + 1, w->right + 2, w->r.b - 1 }, icon_id, id, tip, 0);
-    w->right -= 24;
-}
-
 static row heading(list *l, const char *name, int *folded) {
     if (folded != &in->targets_folded && l->y >= l->top && l->y < l->end) fill(l->ctx, (rect){ 0, l->y, l->width, l->y + 1 }, l->s->c.guide);
     l->y += 4;
-    row w = next_row(l, -1, 0, NULL);
+    row w = row_next(l, -1, 0, NULL);
     if (!w.seen) { l->y += 2; return w; }
     ui_area(w.r, click(C_FOLD, folded, 0), NULL);
     icon(l->ctx, *folded ? ICON_RIGHT : ICON_DOWN, 6, w.r.t + (ROW_H - ICON_SIZE) / 2, l->s->c.dim);
@@ -66,33 +27,19 @@ static row heading(list *l, const char *name, int *folded) {
     l->y += 2;
     return w;
 }
-static void note(list *l, const char *s, uint32_t c) { // as many lines as it needs
-    char *copy = arena_copy(&scratch, s, strlen(s)), *save, *line = "";
-    for (char *word = strtok_r(copy, " ", &save);; word = strtok_r(NULL, " ", &save)) {
-        char *more = word ? arena_text(&scratch, "%s%s%s", line, *line ? " " : "", word) : NULL;
-        if (more && (!*line || ui_width(l->s->font, more) < l->width - BASE - NAME - PAD)) { line = more; continue; }
-        row w = next_row(l, -1, 0, NULL);
-        row_text(l, &w, line, BASE + NAME, c);
-        if (!word) return;
-        line = word;
-    }
-}
-
-static const char *base(const char *path) { const char *s = strrchr(path, '/'); return s ? s + 1 : path; }
-
 static void draw_targets(list *l) {
     palette *c = &l->s->c;
     setup *p = &in->p;
     row h = heading(l, "Targets", &in->targets_folded);
     row_button(l, &h, p->ntargets ? ICON_EDIT : ICON_PLUS, click(C_EDIT, NULL, 0), p->ntargets ? "Edit the Project File" : "Add a Target to the Project File");
     if (in->targets_folded) return;
-    if (*p->problem) note(l, p->problem, c->git_conflict);
-    else if (!p->ntargets) note(l, "None yet. Add one with +.", c->dim);
+    if (*p->problem) row_note(l, p->problem, c->git_conflict);
+    else if (!p->ntargets) row_note(l, "None yet. Add one with +.", c->dim);
     for (int i = 0; i < p->ntargets; i++) {
         target *t = &p->targets[i];
         const char *what = t->cmd;
         for (int k = 0; k < t->nstart; k++) what = k ? arena_text(&scratch, "%s + %s", what, t->start[k]) : t->start[0];
-        row w = next_row(l, click(C_NONE, NULL, 0), 0, NULL);
+        row w = row_next(l, click(C_NONE, NULL, 0), 0, NULL);
         row_button(l, &w, ICON_BUG, click(C_DEBUG, t, 0), "Debug");
         row_button(l, &w, ICON_PLAY, click(C_RUN, t, 0), "Run");
         row_text(l, &w, what, row_text(l, &w, t->name, BASE + NAME, c->fg) + 8, c->dim);
@@ -122,17 +69,17 @@ static void draw_frames(list *l, session *s, double x) {
             chosen = s->frame >= first && s->frame <= last;
             int open = chosen ? !in->chosen_folded : in->hidden_open;
             if (i == first) {
-                row w = next_row(l, click(C_FOLD, chosen ? &in->chosen_folded : &in->hidden_open, 0), chosen && !open, NULL);
-                guides(l, &w, x);
+                row w = row_next(l, click(C_FOLD, chosen ? &in->chosen_folded : &in->hidden_open, 0), chosen && !open, NULL);
+                row_guides(l, &w, x);
                 row_icon(l, &w, open ? ICON_DOWN : ICON_RIGHT, x, l->s->c.dim);
                 row_text(l, &w, arena_text(&scratch, "%d without source", last - first + 1), x + NAME, l->s->c.dim);
             }
             if (!open) { i = last; continue; }
             at += STEP;
         }
-        row w = next_row(l, click(C_FRAME, s, i), i == s->frame, arena_text(&scratch, "%s  %s", f->name, f->path));
-        guides(l, &w, at);
-        const char *file = base(f->path);
+        row w = row_next(l, click(C_FRAME, s, i), i == s->frame, arena_text(&scratch, "%s  %s", f->name, f->path));
+        row_guides(l, &w, at);
+        const char *file = row_file(f->path);
         char *where = *file ? arena_text(&scratch, "%s:%d", file, f->line) : "";
         const char *name = in_file(f->name, file);
         double room = w.right - at - NAME - 8 - ui_width(l->s->font, where);
@@ -147,7 +94,7 @@ static void draw_sessions(list *l) {
     if (sessions_folded) return;
     for (session *s = sessions; s; s = s->next) {
         if (s->in != in || s->state == S_ENDED) continue;
-        row w = next_row(l, click(C_SESSION, s, 0), s == in->chosen && !s->nframes, s->state == S_PAUSED && *s->reason ? s->reason : NULL);
+        row w = row_next(l, click(C_SESSION, s, 0), s == in->chosen && !s->nframes, s->state == S_PAUSED && *s->reason ? s->reason : NULL);
         row_icon(l, &w, ICON_DOT, BASE, s->state == S_PAUSED ? c->git_changed : c->git_new);
         row_end(l, &w, state_name(s), c->dim);
         row_text(l, &w, s->name, BASE + NAME, c->fg);
@@ -156,8 +103,8 @@ static void draw_sessions(list *l) {
         for (int i = 0; i < s->nthreads; i++) {
             thread *t = &s->threads[i];
             int on = t->id == s->thread;
-            row h = next_row(l, click(C_THREAD, s, t->id), 0, NULL);
-            guides(l, &h, BASE + STEP);
+            row h = row_next(l, click(C_THREAD, s, t->id), 0, NULL);
+            row_guides(l, &h, BASE + STEP);
             row_icon(l, &h, on && !in->frames_folded ? ICON_DOWN : ICON_RIGHT, BASE + STEP, c->dim);
             row_end(l, &h, arena_text(&scratch, "#%d", i + 1), c->dim);
             row_text(l, &h, t->name, BASE + STEP + NAME, on ? c->fg : c->dim);
@@ -185,9 +132,9 @@ static void draw_vars(list *l, var *v, double x, int top) { // top: 1 for groups
     for (; v; v = v->next) {
         if (v->plain) { draw_vars(l, v->kids, x, 0); continue; }
         const char *full = *v->value ? arena_text(&scratch, "%s = %s  %s", v->name, v->value, v->type) : NULL;
-        row w = next_row(l, click(C_VAR, v, 0), 0, NULL);
+        row w = row_next(l, click(C_VAR, v, 0), 0, NULL);
         if (w.seen) {
-            guides(l, &w, x);
+            row_guides(l, &w, x);
             if (v->ref) row_icon(l, &w, v->open ? ICON_DOWN : ICON_RIGHT, x, c->dim);
             int opened = v->open && v->kids; // its parts are below, so only say what it is
             const char *value = opened ? "" : worth(v->value);
@@ -218,7 +165,7 @@ static void draw_watches(list *l) {
             draw_vars(l, &one, BASE, 2); // its click is for v itself:
             for (int k = 0; k < in->nclicks; k++) if (in->clicks[k].p == &one) in->clicks[k].p = v;
         } else {
-            row w = next_row(l, click(C_WATCH, NULL, i), 0, NULL);
+            row w = row_next(l, click(C_WATCH, NULL, i), 0, NULL);
             row_text(l, &w, in->watches[i], BASE + NAME, c->dim);
         }
         if (v) v = v->next;
@@ -235,14 +182,14 @@ static void draw_points(list *l) {
     palette *c = &l->s->c;
     heading(l, "Breakpoints", &points_folded);
     if (points_folded) return;
-    if (!in->p.npoints) note(l, "Click next to a line number to add one.", c->dim);
+    if (!in->p.npoints) row_note(l, "Click next to a line number to add one.", c->dim);
     for (int i = 0; i < in->p.npoints; i++) {
         breakpoint *p = &in->p.points[i];
         int asked = 0, lost = 0; // by all programs?
         for (session *s = sessions; s; s = s->next) if (s->in == in && s->ready) { asked++; lost += session_lost(s, p); }
         lost = p->on && asked && lost == asked;
         if (run_typing.in == in && run_typing.what == T_CONDITION && run_typing.line == p->line && !strcmp(run_typing.path, p->path)) { draw_field(l, "Stop only if, e.g. n == 3"); continue; }
-        row w = next_row(l, click(C_POINT, p, 0), 0, lost ? "The debugger found no code here" : p->path);
+        row w = row_next(l, click(C_POINT, p, 0), 0, lost ? "The debugger found no code here" : p->path);
         if (w.hot) {
             row_button(l, &w, ICON_CLOSE, click(C_POINT_REMOVE, p, 0), "Remove");
             row_button(l, &w, ICON_EDIT, click(C_POINT_EDIT, p, 0), "Condition");
@@ -250,7 +197,7 @@ static void draw_points(list *l) {
         rect dot = { BASE - 2, w.r.t, BASE + NAME, w.r.b };
         if (w.seen) ui_area(dot, click(C_POINT_ON, p, 0), p->on ? "Turn Off" : "Turn On");
         row_icon(l, &w, p->on && !lost ? ICON_DOT : ICON_RING, BASE, p->on ? c->git_conflict : c->dim);
-        double x = row_text(l, &w, arena_text(&scratch, "%s:%d", base(p->path), p->line), BASE + NAME, p->on ? c->fg : c->dim);
+        double x = row_text(l, &w, arena_text(&scratch, "%s:%d", row_file(p->path), p->line), BASE + NAME, p->on ? c->fg : c->dim);
         row_text(l, &w, p->condition, x + 8, c->dim);
     }
 }
@@ -264,10 +211,10 @@ static double draw_bar(sidebar *s, void *ctx, double width) {
         { ICON_OUT, "stepOut", "Step Out (Shift+F11)", step }, { ICON_RESTART, "restart", "Restart (Ctrl+Shift+F5)", 0 },
         { ICON_STOP, "stop", "Stop (Shift+F5)", 0 },
     };
-    double x = PAD - 4, y = STRIP_H + 7, step_w = fmin(25, floor((width - PAD) / 6));
+    double x = ROW_PAD - 4, y = STRIP_H + 7, step_w = fmin(25, floor((width - ROW_PAD) / 6));
     for (int i = 0; i < 6; i++, x += step_w) ui_button(ctx, &s->k, (rect){ x, y, x + 22, y + 22 }, all[i].icon, click(C_DO, all[i].what, 0), all[i].tip, all[i].flags);
-    char *name = ui_shorten(s->font, in->chosen->name, fmax(0, width - PAD - x - 8));
-    text(ctx, s->font, name, floor(width - PAD - ui_width(s->font, name)), floor(y + (22 - shape(s->font, "Ag")->h) / 2), s->c.dim);
+    char *name = ui_shorten(s->font, in->chosen->name, fmax(0, width - ROW_PAD - x - 8));
+    text(ctx, s->font, name, floor(width - ROW_PAD - ui_width(s->font, name)), floor(y + (22 - shape(s->font, "Ag")->h) / 2), s->c.dim);
     fill(ctx, (rect){ 0, STRIP_H + BAR - 1, width, STRIP_H + BAR }, s->c.guide);
     return STRIP_H + BAR;
 }
@@ -277,9 +224,7 @@ void run_draw(sidebar *s, void *ctx, double width, double height) {
     in->nclicks = 0;
     ui_begin(&in->ui);
     double top = in->chosen ? draw_bar(s, ctx, width) : STRIP_H;
-    in->shown = height - top;
-    in->scroll = fmax(0, fmin(in->scroll, in->content - in->shown));
-    list l = { ctx, s, top - in->scroll, top, height, width };
+    list l = rows_begin(s, ctx, &in->at, top, width, height);
     int any = 0;
     for (session *o = sessions; o; o = o->next) any |= o->in == in && o->state != S_ENDED;
     draw_targets(&l);
@@ -288,18 +233,12 @@ void run_draw(sidebar *s, void *ctx, double width, double height) {
         heading(&l, "Variables", &vars_folded);
         var *v = in->chosen->vars;
         if (vars_folded) {}
-        else if (in->chosen->state != S_PAUSED) note(&l, "Pause to see them", s->c.dim);
+        else if (in->chosen->state != S_PAUSED) row_note(&l, "Pause to see them", s->c.dim);
         else draw_vars(&l, v, BASE, 1);
     }
     if (in->nwatches || (in->chosen && in->chosen->debug)) draw_watches(&l);
     draw_points(&l);
-    double before = in->content;
-    in->content = l.y + in->scroll - top + 6;
-    if (in->scroll > fmax(0, in->content - in->shown) && before != in->content) sidebar_repaint_all(); // it got shorter
-    if (in->content > in->shown) {
-        double len = fmax(in->shown * in->shown / in->content, 16), at = top + (in->shown - len) * in->scroll / (in->content - in->shown);
-        fill(ctx, (rect){ width - 5, at, width - 2, at + len }, s->c.thumb);
-    }
+    rows_end(&l, &in->at);
     ui_tooltip(ctx, &s->k, width, height);
 }
 
@@ -334,9 +273,4 @@ void run_click(void *win, double x, double y, mouse_event m) {
     case C_POINT_REMOVE: ipc_send("point remove %d %s", b->line, b->path); break;
     }
     run_changed();
-}
-
-void run_wheel(void *win, event *e) {
-    in = run_in(win);
-    in->scroll = fmax(0, fmin(in->scroll + event_wheel(e) * 3 * ROW_H, in->content - in->shown));
 }

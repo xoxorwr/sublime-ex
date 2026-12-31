@@ -10,6 +10,7 @@
 #include "dap.h"
 #include "field.h"
 #include "hashes.h"
+#include "rows.h"
 #include "sidebar.h"
 #include "term.h"
 #include "ui.h"
@@ -98,7 +99,7 @@ struct workspace {
     char watches[MAX_WATCHES][256]; int nwatches;
     ui_state ui;
     struct { int what; void *p; int n; } clicks[UI_AREAS]; int nclicks; // by number of the area
-    double scroll, content, shown; // pixels
+    scroller at;
     int targets_folded, frames_folded, hidden_open, chosen_folded; // hidden: functions without source; chosen: those around the chosen one
 };
 
@@ -123,7 +124,6 @@ const char *dlang_name(arena *a, const char *s); // readable, if s is the raw na
 // run_view.c
 void run_draw(sidebar *s, void *ctx, double width, double height);
 void run_click(void *win, double x, double y, mouse_event m);
-void run_wheel(void *win, event *e);
 
 // run_input.c
 enum { T_NOTHING = 0, T_WATCH, T_CONDITION };
