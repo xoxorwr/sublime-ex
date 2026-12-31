@@ -22,6 +22,7 @@ _points = {}   # folder of the project: {path: [[line, on, condition]]}
 _marks = {}    # window: [[path, line, whether it is the chosen program]]
 _running = {}  # window: how many programs
 _hovered = None  # view, position, text
+_texts = {}  # view: {line: its text}, for the lines with a breakpoint
 _due = {}  # breakpoints to move with their text: what to call
 
 
@@ -257,6 +258,10 @@ def _line(view, number):
     return view.line(view.text_point(number - 1, 0))
 
 
+def _remember(view):
+    _texts[view.id()] = {b[0]: view.substr(_line(view, b[0])).strip() for b in _of(view).get(view.file_name(), [])}
+
+
 def decorate(view):
     """Draw the breakpoints of a file, and where programs are paused in it."""
     path, n, window = view.file_name(), 0, view.window()
@@ -273,6 +278,7 @@ def decorate(view):
         lines = [_line(view, l) for p, l, c in marks if p == path and c == chosen]
         # Filled, the text would be hard to read in some color schemes.
         view.add_regions(key, lines, "region.yellowish" if chosen else "comment", "Packages/stmod/icons/arrow.png", sublime.DRAW_NO_FILL)
+    _remember(view)
 
 
 def _changed(folder, path):
@@ -339,8 +345,31 @@ def modified(view):
         if new != points[path]:
             points[path] = new
             _changed(folder, path)
+        else:
+            _remember(view)
     _due[folder, path] = follow
     sublime.set_timeout(follow, 300)
+
+
+def reloaded(view):
+    """Another program changed the file, which moved every mark to its start: find the lines by their text."""
+    path = view.file_name()
+    folder = home(view.window())
+    points = _points.get(folder, {})
+    _due.pop((folder, path), None)
+    if path not in points:
+        return
+    lines = [l.strip() for l in view.substr(sublime.Region(0, view.size())).split("\n")]
+    texts, moved = _texts.get(view.id(), {}), {}
+    for line, *rest in points[path]:
+        same = [n for n, text in enumerate(lines, 1) if text and text == texts.get(line)]
+        moved.setdefault(min(same, key=lambda n: abs(n - line)) if same else min(line, len(lines)), rest)
+    points[path] = [[line] + rest for line, rest in sorted(moved.items())]
+    _changed(folder, path)
+
+
+def closed(view):
+    _texts.pop(view.id(), None)
 
 
 def gutter_line(view, event):

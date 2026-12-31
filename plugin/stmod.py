@@ -247,6 +247,15 @@ class StmodRunEvents(sublime_plugin.EventListener):
     def on_modified(self, view):
         runner.modified(view)
 
+    def on_reload(self, view):
+        runner.reloaded(view)
+
+    def on_revert(self, view):
+        runner.reloaded(view)
+
+    def on_close(self, view):
+        runner.closed(view)
+
     def on_post_save(self, view):
         if view.file_name().endswith(".sublime-project"):
             runner.send()

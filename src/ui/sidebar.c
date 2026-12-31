@@ -103,6 +103,17 @@ static void sidebar_set_mode(sidebar *s, int mode) {
     repaint(s->win);
 }
 
+// A field of ours has the keys until Sublime opens something that takes them, such as the palette.
+static int lost_keys(void *win) {
+    static void *before;
+    static int had;
+    void *now = host_focus(win);
+    int has = sidebar_has_focus(), lost = has && had && now != before && !is_sheet_text(now); // a preview of a result is a sheet
+    before = now;
+    had = has && !lost;
+    return lost;
+}
+
 int sidebar_event(void *win, event *e) {
     static void *pressed;
     int type = event_type(e);
@@ -118,6 +129,7 @@ int sidebar_event(void *win, event *e) {
         char *up = parent(s->box);
         if (!up || bounds(s->box)->r <= 0) continue; // hidden
         if (type == EV_KEY || type == EV_TEXT) {
+            if (lost_keys(win)) { sidebar_blur(); repaint(win); }
             int r = s->mode == MODE_SEARCH ? search_key(e) : s->mode == MODE_RUN ? run_key(e) : -1;
             if (r > 0) repaint(win);
             return r;
