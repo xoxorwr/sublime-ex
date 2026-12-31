@@ -5,7 +5,7 @@ import tempfile
 
 import sublime
 
-from . import ipc, language
+from . import ipc, language, options
 
 LARGE = 2000000  # characters
 # Lines that say nothing about the block they are in, though they are at its edge.
@@ -82,7 +82,7 @@ def from_server(lines, ranges):
 
 
 def _wanted(view):
-    return (sublime.load_settings(language.SETTINGS).get("sticky_scroll", True) and view.size() < LARGE
+    return (options.get("sticky_scroll") and view.size() < LARGE
             and view.match_selector(0, "source, text.html, text.xml") and not view.match_selector(0, "text.find-in-files"))
 
 
@@ -216,11 +216,13 @@ def closed(view):
 
 
 def start():
-    settings = sublime.load_settings(language.SETTINGS)
-    settings.clear_on_change("stmod_sticky")
-    settings.add_on_change("stmod_sticky", lambda: [show_all(w) for w in sublime.windows()])
-    for window in sublime.windows():
-        show_all(window)
+    def show():
+        lines = options.get("sticky_scroll_lines", 5)
+        ipc.send("O %d" % max(1, lines if isinstance(lines, int) else 5))
+        for window in sublime.windows():
+            show_all(window)
+    options.on_change("sticky", show)
+    show()
 
 
 def stop():

@@ -8,8 +8,8 @@ import time
 import sublime
 
 from . import ipc, lsp, runner
+from .options import SETTINGS
 
-SETTINGS = "sublime-ex.sublime-settings"
 IDS = {"c++": "cpp", "objc": "objective-c", "objc++": "objective-cpp", "js": "javascript", "ts": "typescript", "shell.bash": "shellscript"}
 _lsp_package = None  # whether that package is used, once known
 _running = {}  # (name, root): _Running

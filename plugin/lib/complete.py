@@ -5,7 +5,7 @@ import re
 
 import sublime
 
-from . import code, ipc, language, parameters
+from . import code, ipc, language, options, parameters
 
 KINDS = {  # LSP's number: Sublime's look, and the kinds of symbols it may be
     2: (sublime.KIND_ID_FUNCTION, "m", "Method", (6, 9, 12)), 3: (sublime.KIND_ID_FUNCTION, "f", "Function", (12, 6)), 4: (sublime.KIND_ID_FUNCTION, "c", "Constructor", (9, 6, 23, 5)),
@@ -41,10 +41,22 @@ def triggers(view, run):
     """Let Sublime's list open by itself after the characters that the server names."""
     chars = "".join(c for c in (run.can("completionProvider") or {}).get("triggerCharacters") or [] if not c.isspace() and not c.isalnum())
     settings = view.settings()
+    if not options.get("lsp_completion"):
+        chars = ""
     mine = {"characters": chars, "selector": "- comment - string", "stmod": True}
     old = [t for t in settings.get("auto_complete_triggers") or [] if not t.get("stmod")]
-    if chars and mine not in (settings.get("auto_complete_triggers") or []):
-        settings.set("auto_complete_triggers", old + [mine])
+    new = old + [mine] if chars else old
+    if new != (settings.get("auto_complete_triggers") or []):
+        settings.set("auto_complete_triggers", new)
+
+
+def refresh():
+    """After a change of the settings."""
+    for window in sublime.windows():
+        for view in window.views():
+            run = language.server_for(view, "completionProvider")[1]
+            if run:
+                triggers(view, run)
 
 
 def _fill(answer, items, item):
@@ -63,7 +75,7 @@ def _fill(answer, items, item):
 def query(view, prefix, locations):
     """The list for Sublime, filled in when the servers have answered; None without a server."""
     global _asked
-    doc = language.doc_of(view)
+    doc = language.doc_of(view) if options.get("lsp_completion") else None
     servers = [r for r in doc.servers if r.server.ready and r.can("completionProvider")] if doc else []
     if not servers:
         return None

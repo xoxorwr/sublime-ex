@@ -6,7 +6,7 @@ import re
 
 import sublime
 
-from . import ipc
+from . import ipc, options
 
 ERROR, WARNING, NOTE = range(3)
 LOOKS = {ERROR: ("region.redish", "error", "--redish"), WARNING: ("region.yellowish", "warning", "--yellowish")}
@@ -36,6 +36,10 @@ def update(ident, path):
         status(view)
 
 
+def start():
+    options.on_change("inline_errors", lambda: [decorate(v) for w in sublime.windows() for v in w.views() if _marks.get(v.id())])
+
+
 def _place(view, line, col):
     """The word that a problem is about, or the line."""
     all = view.line(view.text_point(line - 1, 0))
@@ -58,7 +62,7 @@ def decorate(view, moved=True):
         return
     old = _marks.get(view.id(), {}) if moved else {}
     old = {key: view.get_regions("stmod_problem_%d" % n) for key, n in old.items()}
-    texts, lines, marks = [], set(), 0
+    texts, lines, marks, inline = [], set(), 0, options.get("inline_errors")
     now = {}
     for path, line, col, kind, text, live in _in(view.window()):
         if path != view.file_name() or kind == NOTE or marks == MAX_MARKS:
@@ -71,7 +75,7 @@ def decorate(view, moved=True):
                          sublime.DRAW_NO_FILL | sublime.DRAW_NO_OUTLINE | sublime.DRAW_SQUIGGLY_UNDERLINE)
         marks += 1
         end = view.line(place).b
-        if end in lines:
+        if end in lines or not inline:
             continue
         lines.add(end)
         room = int((view.viewport_extent()[0] - view.text_to_layout(end)[0]) / (view.em_width() or 8)) - 10  # or the file gets wider

@@ -9,7 +9,8 @@
 
 // The plugin tells where the blocks of a view are (plugin/lib/sticky.py). Which lines to show is
 // found while drawing, so that they keep up with scrolling.
-enum { MAX_VIEWS = 256, MAX_LINES = 5 };
+enum { MAX_VIEWS = 256, MAX_LINES = 20 };
+static int max_lines = 5; // what the user set
 typedef struct { double y, end; int row; } block; // y: of the line that opens it, end: of the one after it
 typedef struct {
     void *sheet;
@@ -63,7 +64,7 @@ static void text_draw(void *ctl, void *ctx, void *rects, int n, rect area) {
     if (!v->n) return;
     const block *lines[MAX_LINES];
     double shift;
-    int most = fmin(MAX_LINES, (see.b - see.t) / h / 3), room = 0;
+    int most = fmin(max_lines, (see.b - see.t) / h / 3), room = 0;
     for (int i = 0; i < 3; i++) room = fmax(room, pick(v, top - i * h, most, lines, &shift)); // before the caret gets there
     if (room != v->room) ipc_send("sticky_room %d %d", v->id, v->room = room);
     v->shown = pick(v, top, most, lines, &shift);
@@ -178,11 +179,13 @@ static int on_message(void *path) {
     return 0;
 }
 
+// "O number": the most lines to show.
 // "O path": a file with the blocks of a view: id, a place in it on the screen, line height, background;
 // then a line for each block: y, end, row.
 int sticky_message(char *m) {
     if (*m != 'O' || m[1] != ' ') return 0;
-    post(on_message, m + 2);
+    if (m[2] >= '0' && m[2] <= '9') max_lines = fmin(MAX_LINES, atoi(m + 2));
+    else post(on_message, m + 2);
     return 1;
 }
 

@@ -444,6 +444,7 @@ def plugin_loaded():
     runner.load()
     runner.send()
     sticky.start()
+    problems.start()
 
 
 def plugin_unloaded():

@@ -3,7 +3,7 @@ import json
 
 import sublime
 
-from . import code, ipc, language
+from . import code, ipc, language, options
 
 _now = None  # view, what the server said, the overload that is shown, whether the user chose it
 _asking = 0
@@ -25,7 +25,7 @@ def _trigger(view, run, kind):
 def typed(view):
     """After a change of the text, or of the place in it."""
     doc, run = language.server_for(view, "signatureHelpProvider")
-    if not run or len(view.sel()) != 1:
+    if not run or len(view.sel()) != 1 or not options.get("lsp_parameters"):
         hide()
         return
     global _wanted
@@ -45,6 +45,8 @@ def typed(view):
 
 def completed(view):
     """A call was inserted."""
+    if not options.get("lsp_parameters"):
+        return
     global _wanted
     _wanted = view, view.rowcol(view.sel()[0].b)[0]
     ask(view)

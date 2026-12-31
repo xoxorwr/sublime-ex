@@ -9,7 +9,7 @@ try:
 except ImportError:
     _GotoDefinition = _GotoReference = None
 
-from .lib import colors, complete, language, names, parameters, sticky
+from .lib import colors, complete, language, names, options, parameters, sticky
 
 ON = "STMOD_HOOK_SOCKET" in os.environ
 
@@ -225,6 +225,7 @@ def plugin_loaded():
         settings = sublime.load_settings(language.SETTINGS)
         settings.clear_on_change("stmod")
         settings.add_on_change("stmod", lambda: sublime.set_timeout(language.settings_changed, 100))
+        options.on_change("lsp_completion", complete.refresh)
         for window in sublime.windows():
             language.attach_window(window)
         if language.has_lsp_package():

@@ -49,4 +49,14 @@ The command palette has the rest: Goto Type Definition, Format File, and restart
 }
 ```
 
+To turn off a part:
+
+```json
+"lsp_completion": false,
+"lsp_parameters": false,
+"inline_errors": false
+```
+
+For the popup under the mouse, set `"show_definitions": false` in Sublime's own settings.
+
 Names are colored by the server if your color scheme has a rule for `meta.semantic-token` with a background.
