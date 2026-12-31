@@ -6,7 +6,7 @@ import re
 
 import sublime
 
-from . import ipc, options
+from . import ipc
 
 ERROR, WARNING, NOTE = range(3)
 LOOKS = {ERROR: ("region.redish", "error", "--redish"), WARNING: ("region.yellowish", "warning", "--yellowish")}
@@ -37,7 +37,18 @@ def update(ident, path):
 
 
 def start():
-    options.on_change("inline_errors", lambda: [decorate(v) for w in sublime.windows() for v in w.views() if _marks.get(v.id())])
+    prefs = sublime.load_settings("Preferences.sublime-settings")
+    was = [prefs.get("show_errors_inline")]
+
+    def changed():
+        if prefs.get("show_errors_inline") != was[0]:
+            was[0] = prefs.get("show_errors_inline")
+            for window in sublime.windows():
+                for view in window.views():
+                    if _marks.get(view.id()):
+                        decorate(view)
+    prefs.clear_on_change("stmod_inline")
+    prefs.add_on_change("stmod_inline", changed)
 
 
 def _place(view, line, col):
@@ -62,7 +73,7 @@ def decorate(view, moved=True):
         return
     old = _marks.get(view.id(), {}) if moved else {}
     old = {key: view.get_regions("stmod_problem_%d" % n) for key, n in old.items()}
-    texts, lines, marks, inline = [], set(), 0, options.get("inline_errors")
+    texts, lines, marks, inline = [], set(), 0, view.settings().get("show_errors_inline", True)
     now = {}
     for path, line, col, kind, text, live in _in(view.window()):
         if path != view.file_name() or kind == NOTE or marks == MAX_MARKS:

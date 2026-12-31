@@ -53,10 +53,9 @@ To turn off a part:
 
 ```json
 "lsp_completion": false,
-"lsp_parameters": false,
-"inline_errors": false
+"lsp_parameters": false
 ```
 
-For the popup under the mouse, set `"show_definitions": false` in Sublime's own settings.
+In Sublime's own settings, `"show_definitions": false` turns off the popup under the mouse, and `"show_errors_inline": false` the errors after their line.
 
 Names are colored by the server if your color scheme has a rule for `meta.semantic-token` with a background.

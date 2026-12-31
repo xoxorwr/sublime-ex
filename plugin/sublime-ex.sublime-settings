@@ -4,14 +4,11 @@
     // The most lines to keep, up to 20. They never take more than a third of the view.
     "sticky_scroll_lines": 5,
 
-    // Show errors and warnings after their line. They stay underlined, and in the Problems tab.
-    "inline_errors": true,
-
     // Completion from the language server. Without it, Sublime's own completion is used.
     "lsp_completion": true,
     // Show the parameters of a function while typing a call.
     "lsp_parameters": true,
-    // For the popup under the mouse, set "show_definitions" in Sublime's own settings.
+    // In Sublime's own settings: "show_definitions" for the popup under the mouse, "show_errors_inline" for errors after their line.
 
     // Language servers, for completion, errors and Goto Definition. One starts with the first file of its language,
     // if it is installed. In your settings or a project file ("lsp": { ... }), write only what is different:
