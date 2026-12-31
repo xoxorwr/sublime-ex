@@ -9,6 +9,7 @@
 #include "run.h"
 #include "search.h"
 #include "sidebar.h"
+#include "sticky.h"
 #include "term.h"
 #include "widget.h"
 
@@ -16,7 +17,7 @@ static int over_panel(void *win, void *pane, double x, double y, rect *out) {
     return tab_in_front(pane) && panel_landing(win, x, y, out);
 }
 
-static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !problems_message(msg) && !widget_message(msg) && !code_message(msg) && !references_message(msg)) search_message(msg); }
+static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !problems_message(msg) && !widget_message(msg) && !code_message(msg) && !references_message(msg) && !sticky_message(msg)) search_message(msg); }
 
 static void on_draw(void *win, void *ctx) {
     static int done;
@@ -43,6 +44,7 @@ static int on_event(void *win, event *e) {
     int ours = code_event(win, e);
     if (ours < 0) ours = panel_event(win, e);
     if (ours < 0) ours = widget_event(win, e);
+    if (ours < 0) ours = sticky_event(win, e);
     if (ours < 0) ours = tab_event(win, e);
     if (ours < 0) ours = sidebar_event(win, e);
     if (type == EV_CLOSED) { run_closed(win); problems_closed(win); references_closed(win); }
@@ -54,5 +56,5 @@ __attribute__((constructor)) static void init(void) {
     if (!host_attach()) return;
     ipc_init();
     drag_extra = (drag_place){ over_panel, tab_dock };
-    if (panes_install() || sidebar_install() || panel_install() || tab_install() || widget_install() || code_install() || host_hook_windows((window_hooks){ on_draw, on_event })) perror("[stmod] hooks");
+    if (panes_install() || sidebar_install() || panel_install() || tab_install() || widget_install() || code_install() || sticky_install() || host_hook_windows((window_hooks){ on_draw, on_event })) perror("[stmod] hooks");
 }

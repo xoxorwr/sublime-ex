@@ -19,7 +19,7 @@ static const struct { uintptr_t vt; int slot; uintptr_t fn; } known[] = {
     { RVA_THUMB_VT, SLOT_CTL_DRAW, RVA_BOX_DRAW }, { RVA_ROW_VT, SLOT_CTL_DRAW, RVA_ROW_DRAW },
     { RVA_BOX_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_HEADING_VT, 0, RVA_CONTROL_SLOT0 },
     { RVA_STATUS_BAR_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_COMPLETIONS_VT, 0, RVA_CONTROL_SLOT0 }, { RVA_TAB_CLOSE_VT, 0, RVA_CONTROL_SLOT0 },
-    { RVA_SHEET_BOX_VT, SLOT_LAYOUT, RVA_SHEET_BOX_LAYOUT }, { RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, RVA_SHEET_BOX_DRAW_AFTER }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, RVA_SHEET_TEXT_DRAW },
+    { RVA_SHEET_BOX_VT, SLOT_LAYOUT, RVA_SHEET_BOX_LAYOUT }, { RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, RVA_SHEET_BOX_DRAW_AFTER }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW, RVA_SHEET_TEXT_DRAW }, { RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW_AFTER, RVA_SHEET_TEXT_DRAW_AFTER },
     { RVA_SHEET_VT, SLOT_SHEET_FREE, RVA_SHEET_FREE },
     { RVA_SEARCH_TASK_VT, SLOT_TASK_RUN, RVA_SEARCH_TASK_RUN }, { RVA_REPLACE_VT, SLOT_SEARCH_RESULT, RVA_REPLACE_RESULT },
     { RVA_REPLACE_VT, SLOT_SEARCH_DONE, RVA_REPLACE_DONE },
@@ -93,15 +93,18 @@ int host_hook_editor(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layou
     return hook(RVA_EDIT_WINDOW_VT, SLOT_CTL_DRAW, draw, orig) || hook(RVA_EDIT_WINDOW_VT, SLOT_LAYOUT, layout, orig_layout);
 }
 
-static void (*orig_sheet_free)(void *), (*sheet_gone[2])(void *);
+enum { MAX_GONE = 3 };
+static void (*orig_sheet_free)(void *), (*sheet_gone[MAX_GONE])(void *);
 static void on_sheet_free(void *sheet) {
-    for (int i = 0; i < 2; i++) if (sheet_gone[i]) sheet_gone[i](sheet);
+    for (int i = 0; i < MAX_GONE; i++) if (sheet_gone[i]) sheet_gone[i](sheet);
     orig_sheet_free(sheet);
 }
 int host_on_sheet_gone(void (*fn)(void *)) {
-    if (sheet_gone[0]) { sheet_gone[1] = fn; return 0; }
-    sheet_gone[0] = fn;
-    return hook(RVA_SHEET_VT, SLOT_SHEET_FREE, on_sheet_free, &orig_sheet_free);
+    int i = 0;
+    while (i < MAX_GONE && sheet_gone[i]) i++;
+    if (i == MAX_GONE) return -1;
+    sheet_gone[i] = fn;
+    return i ? 0 : hook(RVA_SHEET_VT, SLOT_SHEET_FREE, on_sheet_free, &orig_sheet_free);
 }
 
 int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text) {
@@ -109,6 +112,16 @@ int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *
 }
 int host_hook_thumbs(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_THUMB_VT, SLOT_CTL_DRAW, draw, orig); }
 int host_hook_rows(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_ROW_VT, SLOT_CTL_DRAW, draw, orig); }
+int host_hook_text_over(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_SHEET_TEXT_VT, SLOT_CTL_DRAW_AFTER, draw, orig); }
+
+void text_draw_at(void *ctl, void *ctx, rect to, double y) {
+    void **vt = AT(void **, ctx, 0);
+    ((void (*)(void *, int))vt[SLOT_SAVE])(ctx, 0);
+    ((void (*)(void *, rect))vt[SLOT_CLIP])(ctx, to);
+    ((void (*)(void *, double, double))vt[SLOT_MOVE])(ctx, 0, to.t - y);
+    FN(ctl_draw_fn *, RVA_SHEET_TEXT_DRAW)(ctl, ctx, NULL, 0, (rect){ to.l, y, to.r, y + to.b - to.t });
+    ((void (*)(void *))vt[SLOT_RESTORE])(ctx);
+}
 int host_hook_sheet_draw(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RVA_SHEET_BOX_VT, SLOT_CTL_DRAW_AFTER, draw, orig); }
 
 int event_type(const event *e) { return e->type; }

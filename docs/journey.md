@@ -26,7 +26,7 @@ split with a drop preview.
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
-| `src/code/` | the code panels at the completion list and at a call |
+| `src/code/` | the code panels at the completion list and at a call; sticky scroll |
 | `plugin/` | Sublime API calls only; keep all other logic in C. Except the language client, see there |
 
 Memory: things that go away together share an arena (`core/arena.h`): a result set, the rows, a search,
@@ -280,3 +280,12 @@ Native tab drag already detaches a floating tab; the window gets motion events
 throughout, then the release.
 
 Verified: fill rect draws identically in software and OpenGL. Color bytes are RGBA.
+
+## Sticky scroll
+`plugin/lib/sticky.py` finds the blocks and tells where they are; `src/code/sticky.c` picks the lines while drawing, so they do not lag.
+- Sublime draws them: the draw function of `sheet_text_control` takes the area to draw, so `text_draw_at` moves and clips the context
+  and calls it again. Scroll position: the top of its bounds, negative.
+- Folds, wrapping and phantoms change the height of the text; then the hook asks for the places again (`sticky_moved`).
+- The caret stays clear of the lines with Sublime's `scroll_context_lines`, set on the view to what is shown (`sticky_room`).
+  It works at the bottom of the view as well.
+- A sheet does not hold the id of its view, so the first message also has a place on the screen.

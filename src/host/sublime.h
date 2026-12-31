@@ -48,7 +48,9 @@ int host_hook_editor(ctl_draw_fn *draw, ctl_draw_fn **orig, ctl_layout_fn *layou
 int host_hook_sheets(ctl_layout_fn *box, ctl_layout_fn **orig_box, ctl_draw_fn *text, ctl_draw_fn **orig_text);
 int host_hook_thumbs(ctl_draw_fn *draw, ctl_draw_fn **orig); // of scroll bars
 int host_hook_sheet_draw(ctl_draw_fn *draw, ctl_draw_fn **orig); // over the text of a sheet; draw is for its box
-int host_on_sheet_gone(void (*fn)(void *sheet)); // up to two; it is being freed
+int host_on_sheet_gone(void (*fn)(void *sheet)); // up to three; it is being freed
+int host_hook_text_over(ctl_draw_fn *draw, ctl_draw_fn **orig); // over the text and the carets of a sheet
+void text_draw_at(void *ctl, void *ctx, rect to, double y); // the text at y once more, somewhere else
 extern void *cur_win; // window being drawn
 
 // Drawing. Colors are RGBA with red in the low byte.

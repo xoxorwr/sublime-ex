@@ -1,4 +1,7 @@
 {
+    // While scrolling, keep the lines at the top that open the function or block you are in.
+    "sticky_scroll": true,
+
     // Language servers, for completion, errors and Goto Definition. One starts with the first file of its language,
     // if it is installed. In your settings or a project file ("lsp": { ... }), write only what is different:
     //   "d": { "cmd": ["/path/to/dls"] }

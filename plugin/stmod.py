@@ -7,7 +7,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import complete, finder, hover, ipc, names, panes, parameters, problems, runner, terminals
+from .lib import complete, finder, hover, ipc, names, panes, parameters, problems, runner, sticky, terminals
 
 
 def project(window):
@@ -152,6 +152,8 @@ def handle(msg):
         names.apply_rename(rest)
     elif kind == "code_go":
         complete.go(int(rest))
+    elif kind.startswith("sticky_"):
+        sticky.message(kind[7:], *map(int, rest.split()))
     elif kind == "call_over":
         parameters.hide()
     elif kind == "lsp_settings":
@@ -256,6 +258,17 @@ class StmodFindEvents(sublime_plugin.EventListener):
     def on_query_context(self, view, key, operator, operand, match_all):
         if key == "stmod_find_open":
             return finder.is_open(view) == (operand if operator == sublime.OP_EQUAL else not operand)
+
+
+class StmodStickyEvents(sublime_plugin.EventListener):
+    def on_activated(self, view):
+        sticky.show_all(view.window())
+
+    def on_modified(self, view):
+        sticky.changed(view)
+
+    def on_close(self, view):
+        sticky.closed(view)
 
 
 class StmodRunEvents(sublime_plugin.EventListener):
@@ -430,7 +443,9 @@ def plugin_loaded():
     refresh_colors()
     runner.load()
     runner.send()
+    sticky.start()
 
 
 def plugin_unloaded():
+    sticky.stop()
     ipc.stop()

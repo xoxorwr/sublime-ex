@@ -13,6 +13,7 @@ enum {
     // Render contexts
     RVA_SKIA_VT = 0x94dc58, RVA_GL_VT = 0x94df88,
     RVA_SKIA_FILL = 0x6c70fa, RVA_GL_FILL = 0x6d0c04, SLOT_FILL = 2, SLOT_TEXT = 6,
+    SLOT_MOVE = 13, SLOT_CLIP = 15, SLOT_SAVE = 16, SLOT_RESTORE = 17, // (x, y), (rect), (0), ()
     AT_SKIA_TRANSFORM = 0x20, AT_GL_TRANSFORM = 0x40,
 
     // Controls
@@ -30,7 +31,7 @@ enum {
 
     // Tabs: pane > (tab strip, all boxes) > one box per visible sheet > viewport > text
     AT_PANE_BOXES = 0x140, RVA_SHEET_BOX_VT = 0x93a3e0, RVA_SHEET_BOX_LAYOUT = 0x688dac, RVA_SHEET_BOX_DRAW_AFTER = 0x688280, AT_BOX_SHEET = 0x2c0,
-    RVA_SHEET_TEXT_VT = 0x939ec8, RVA_SHEET_TEXT_DRAW = 0x8279b2, // sheet_text_control
+    RVA_SHEET_TEXT_VT = 0x939ec8, RVA_SHEET_TEXT_DRAW = 0x8279b2, RVA_SHEET_TEXT_DRAW_AFTER = 0x834638, // sheet_text_control
     RVA_SHEET_VT = 0x939c78, RVA_SHEET_FREE = 0x608e24, SLOT_SHEET_FREE = 1, AT_SHEET_NAME = 0x128, // text_sheet
 
     // Completion list: title bar > text_control_popup_shadow > auto_complete_window
