@@ -83,9 +83,9 @@ static void sidebar_style(sidebar *s, uint32_t bg) {
 }
 
 static ctl_draw_fn *orig_box_draw;
-static void box_draw(void *box, void *ctx) {
+static void box_draw(void *box, void *ctx, void *rects, int n, rect area) {
     last_fill = 0;
-    orig_box_draw(box, ctx);
+    orig_box_draw(box, ctx, rects, n, area);
     uint32_t bg = last_fill;
     sidebar *s = sidebar_for(box);
     if (!s) return;
@@ -212,9 +212,9 @@ skin ui_skin(void *win, char *editor) {
 }
 
 static ctl_draw_fn *orig_thumb_draw;
-static void thumb_draw(void *thumb, void *ctx) {
+static void thumb_draw(void *thumb, void *ctx, void *rects, int n, rect area) {
     last_fill = 0;
-    orig_thumb_draw(thumb, ctx);
+    orig_thumb_draw(thumb, ctx, rects, n, area);
     if (last_fill >> 24) theme_thumb = last_fill;
 }
 

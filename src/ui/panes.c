@@ -24,7 +24,7 @@ static void track_pane(pane p) {
 }
 
 static ctl_draw_fn *orig_pane_draw;
-static void pane_draw(void *ctl, void *ctx) {
+static void pane_draw(void *ctl, void *ctx, void *rects, int n, rect area) {
     double t[4];
     if (cur_win && ctx_transform(ctx, t) && t[2] > 0 && t[3] > 0) {
         rect b = *bounds(ctl);
@@ -33,7 +33,7 @@ static void pane_draw(void *ctl, void *ctx) {
         rect tb = tabs ? *bounds(tabs) : (rect){ 0 };
         track_pane((pane){ cur_win, ctl, parent(ctl), { x, y, x + b.r - b.l, y + b.b - b.t }, tb.b - tb.t });
     }
-    orig_pane_draw(ctl, ctx);
+    orig_pane_draw(ctl, ctx, rects, n, area);
 }
 
 int pane_alive(const pane *p) {

@@ -146,13 +146,13 @@ void code_draw(void *win, void *ctx) {
 
 // The parameters in a row are dim, next to the name.
 static ctl_draw_fn *orig_row;
-static void row_draw(void *row, void *ctx) {
+static void row_draw(void *row, void *ctx, void *rects, int count, rect area) {
     size_t n, at = 1;
     const char *s = host_row(row, &n);
     while (s && at < n && s[at] != '(') at++;
-    if (!s || at >= n) { orig_row(row, ctx); return; }
+    if (!s || at >= n) { orig_row(row, ctx, rects, count, area); return; }
     host_row_cut(row, at);
-    orig_row(row, ctx);
+    orig_row(row, ctx, rects, count, area);
     host_row_cut(row, n);
     void *plain = host_row_font(row, -1);
     if (!plain) return;

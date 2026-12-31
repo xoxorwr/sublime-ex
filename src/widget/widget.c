@@ -124,8 +124,8 @@ static void fit(widget *w, char *box) {
 }
 
 static ctl_draw_fn *orig_draw;
-static void box_draw(void *box, void *ctx) {
-    orig_draw(box, ctx);
+static void box_draw(void *box, void *ctx, void *rects, int n, rect area) {
+    orig_draw(box, ctx, rects, n, area);
     widget *w = widget_of(box_sheet(box));
     if (!w || !w->open) return;
     w->win = cur_win;

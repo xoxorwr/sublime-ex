@@ -217,8 +217,8 @@ static void draw_lines(panel *p, group *g, void *ctx, const palette *c) {
 }
 
 static ctl_draw_fn *orig_draw;
-static void editor_draw(void *editor, void *ctx) {
-    orig_draw(editor, ctx);
+static void editor_draw(void *editor, void *ctx, void *rects, int n, rect area) {
+    orig_draw(editor, ctx, rects, n, area);
     panel *p = panel_for(editor);
     if (!p) return;
     p->win = cur_win;

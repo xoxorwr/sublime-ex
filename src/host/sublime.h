@@ -38,7 +38,7 @@ typedef struct {
     void (*draw)(void *win, void *ctx); // after Sublime drew the window
     int (*event)(void *win, event *e);  // returns whether it was handled
 } window_hooks;
-typedef void ctl_draw_fn(void *ctl, void *ctx);
+typedef void ctl_draw_fn(void *ctl, void *ctx, void *rects, int n, rect area); // area: what is asked for, in the control
 typedef void ctl_layout_fn(void *ctl);
 int host_attach(void); // 0: not a Sublime Text we know
 int host_hook_windows(window_hooks h); // these return 0 if done

@@ -103,10 +103,10 @@ static void box_layout(void *box) {
 }
 
 static ctl_draw_fn *orig_draw;
-static void text_draw(void *ctl, void *ctx) {
+static void text_draw(void *ctl, void *ctx, void *rects, int n, rect area) {
     char *box = text_box(ctl);
     tab *b = box ? bind(box) : NULL;
-    if (!b || !look.cell_w) { orig_draw(ctl, ctx); return; }
+    if (!b || !look.cell_w) { orig_draw(ctl, ctx, rects, n, area); return; }
     rect r = *bounds(box);
     int on = focused(b, cur_win);
     if (on != b->focused) term_focus(b->t, b->focused = on);
