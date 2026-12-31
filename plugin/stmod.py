@@ -7,7 +7,7 @@ import webbrowser
 import sublime
 import sublime_plugin
 
-from .lib import complete, finder, hover, ipc, names, panes, parameters, problems, runner, sticky, terminals
+from .lib import complete, finder, hover, ipc, names, panes, parameters, problems, runner, settings, sticky, terminals
 
 
 def project(window):
@@ -152,6 +152,8 @@ def handle(msg):
         names.apply_rename(rest)
     elif kind == "code_go":
         complete.go(int(rest))
+    elif kind.startswith("setting_"):
+        settings.message(kind[8:], rest)
     elif kind.startswith("sticky_"):
         sticky.message(kind[7:], *map(int, rest.split()))
     elif kind == "call_over":
@@ -279,6 +281,7 @@ class StmodRunEvents(sublime_plugin.EventListener):
     def on_modified(self, view):
         runner.modified(view)
         problems.modified(view)
+        settings.modified(view)
 
     def on_reload(self, view):
         runner.reloaded(view)
@@ -293,6 +296,7 @@ class StmodRunEvents(sublime_plugin.EventListener):
         problems.closed(view)
 
     def on_post_save(self, view):
+        settings.saved(view)
         if view.file_name().endswith(".sublime-project"):
             runner.send()
 
@@ -315,6 +319,11 @@ class StmodRunEvents(sublime_plugin.EventListener):
 class StmodNothingCommand(sublime_plugin.TextCommand):
     def run(self, edit, **args):
         pass
+
+
+class StmodInsertSettingCommand(sublime_plugin.TextCommand):
+    def run(self, edit, text):
+        settings.insert(self.view, edit, text)
 
 
 class StmodInsertTargetCommand(sublime_plugin.TextCommand):
@@ -369,6 +378,17 @@ class StmodSearchCommand(sublime_plugin.WindowCommand):
         view = self.window.active_view()
         text = view.substr(view.sel()[0]) if view and view.sel() else ""
         ipc.send("F " + text if text and "\n" not in text and len(text) < 200 else "F")
+
+    def is_enabled(self):
+        return loaded()
+
+
+class StmodSettingsCommand(sublime_plugin.WindowCommand):
+    """Show the Settings tab."""
+
+    def run(self):
+        self.window.set_sidebar_visible(True)
+        ipc.send("Q")
 
     def is_enabled(self):
         return loaded()
@@ -445,6 +465,7 @@ def plugin_loaded():
     runner.send()
     sticky.start()
     problems.start()
+    settings.start()
 
 
 def plugin_unloaded():

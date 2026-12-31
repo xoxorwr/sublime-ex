@@ -50,6 +50,8 @@ static const char *const shapes[NICONS] = {
     [ICON_GO] = "M 3 8.5 L 12.5 8.5 M 9 5 L 12.5 8.5 L 9 12",
     [ICON_BUILD] = "M 8.1 1.5 L 14.5 7.9 L 11.1 11.3 L 4.7 4.9 L 8.1 1.5 M 7.9 8.1 L 2.5 13.5",
     [ICON_REFERENCES] = "A 12 8 2 0 360 M 1.5 3 L 5 3 L 10 6.6 M 1.5 8 L 10 8 M 1.5 13 L 5 13 L 10 9.4",
+    [ICON_CHECK] = "M 4 8.3 L 7 11.3 L 12.2 5",
+    [ICON_FILTER] = "M 2.5 3.5 L 13.5 3.5 L 9.3 8.5 L 9.3 13 L 6.7 11.5 L 6.7 8.5 L 2.5 3.5",
     [ICON_DOWN] = "M 3.8 6 L 8 10.2 L 12.2 6",
 };
 

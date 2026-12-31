@@ -155,7 +155,7 @@ void references_draw(sidebar *s, void *ctx, double width, double height) {
     int files, n = rows_left(&r->t, &files);
     if (r->t.dirty) rows_build(&r->t);
     ui_begin(&r->ui);
-    if (s->tabs_w + 48 + ROW_PAD < width) rows_actions(ctx, s, &r->t, right + 4, 6); // next to the tabs
+    if (s->tabs_w + 48 + ROW_PAD + s->tab_w < width) rows_actions(ctx, s, &r->t, width - s->tab_w, 6); // between the tabs
     else { rows_actions(ctx, s, &r->t, right + 4, y - 4); y += 24; }
 
     const char *lead = r->what == RENAMING ? "Rename " : "References to ";

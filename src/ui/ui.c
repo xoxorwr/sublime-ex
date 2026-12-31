@@ -96,25 +96,33 @@ void ui_press(ui_state *u) { u->since = INFINITY; }
 void ui_tooltip(void *ctx, const skin *k, double width, double height) {
     int i = top(cur, cur->mx, cur->my), n = 0;
     if (i < 0 || !cur->areas[i].tip || now() - cur->since < 0.5) return;
-    char copy[200], lines[4][200] = { "" }, *save;
+    char **lines = NULL;
     double room = width - 20, w = 0, h = shape(k->font, "Ag")->h + 2;
-    snprintf(copy, sizeof copy, "%s", cur->areas[i].tip);
-    for (char *word = strtok_r(copy, " ", &save); word; word = strtok_r(NULL, " ", &save)) {
-        char joined[200];
-        snprintf(joined, sizeof joined, "%.90s%s%.90s", lines[n], *lines[n] ? " " : "", word);
-        if (*lines[n] && ui_width(k->font, joined) > room && n < 3) snprintf(lines[++n], sizeof *lines, "%s", word);
-        else strcpy(lines[n], joined);
+    for (const char *s = cur->areas[i].tip; *s;) { // as many words as fit, or up to a new line
+        const char *from = s += strspn(s, " \n"), *end = s;
+        while (*s && *s != '\n') {
+            s += strspn(s, " ");
+            s += strcspn(s, " \n");
+            if (end > from && ui_width(k->font, arena_copy(&scratch, from, s - from)) > room) break;
+            end = s;
+        }
+        s = end;
+        if (end > from) arena_add(&scratch, lines, n) = ui_shorten(k->font, arena_copy(&scratch, from, end - from), room);
     }
-    for (int j = 0; j <= n; j++) w = fmax(w, ui_width(k->font, lines[j]));
-    rect a = cur->areas[i].r, r = { .l = floor((a.l + a.r - w) / 2) - 8, .t = a.b + 4 };
+    rect a = cur->areas[i].r;
+    double below = height - a.b - 4, above = a.t - 4;
+    int up = h * n + 8 > below && above > below, most = fmax(1, ((up ? above : below) - 8) / h);
+    if (n > most) { n = most; lines[n - 1] = ui_shorten(k->font, arena_text(&scratch, "%s …", lines[n - 1]), room); }
+    for (int j = 0; j < n; j++) w = fmax(w, ui_width(k->font, lines[j]));
+    rect r = { .l = floor((a.l + a.r - w) / 2) - 8, .t = a.b + 4 };
     if (r.l + w + 16 > width - 4) r.l = floor(width - 20 - w);
     if (r.l < 2) r.l = 2;
     r.r = r.l + ceil(w) + 16;
-    r.b = r.t + h * (n + 1) + 8;
-    if (r.b > height) { r.b = a.t - 4; r.t = r.b - h * (n + 1) - 8; }
+    if (up) r.t = a.t - 4 - h * n - 8;
+    r.b = r.t + h * n + 8;
     fill(ctx, r, k->c.border);
     fill(ctx, (rect){ r.l + 1, r.t + 1, r.r - 1, r.b - 1 }, k->c.field);
-    for (int j = 0; j <= n; j++) text(ctx, k->font, lines[j], r.l + 8, r.t + 5 + j * h, k->c.fg);
+    for (int j = 0; j < n; j++) text(ctx, k->font, lines[j], r.l + 8, r.t + 5 + j * h, k->c.fg);
 }
 
 void ui_button(void *ctx, const skin *k, rect r, int icon_id, int id, const char *tip, int flags) {

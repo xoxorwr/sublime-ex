@@ -1,5 +1,6 @@
 [
     { "caption": "Side Bar: Search in Project", "command": "stmod_search" },
+    { "caption": "Side Bar: Settings", "command": "stmod_settings" },
     { "caption": "Find in View", "command": "stmod_find" },
     { "caption": "Find in View: Replace", "command": "stmod_find", "args": { "replace": true } },
     { "caption": "Terminal: Show", "command": "stmod_terminal" },

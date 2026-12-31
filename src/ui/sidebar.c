@@ -3,12 +3,14 @@
 #include "references.h"
 #include "run.h"
 #include "search.h"
+#include "settings.h"
 #include "ui.h"
 #include <math.h>
 
 enum { MAX_BARS = 32 };
 static const struct { int icon; const char *name; } modes[MODES] = {
     { ICON_FOLDER, "Files" }, { ICON_SEARCH, "Search" }, { ICON_RUN_DEBUG, "Run and Debug" }, { ICON_WARNING, "Problems" },
+    { ICON_GEAR, "Settings" },
     { ICON_REFERENCES, "References" }, // only while there are some
 };
 static ui_state tabs = { .hot = -1, .repaint = sidebar_repaint_all };
@@ -30,7 +32,8 @@ static sidebar *sidebar_for(char *box) {
 
 static int tabs_of(const sidebar *s) { return references_any(s->win) ? MODES : MODE_REFERENCES; }
 static rect tab_rect(const sidebar *s, int i) {
-    double l = i * s->tab_w + (i > MODE_PROBLEMS ? s->count_w : 0);
+    double l = (i > MODE_SETTINGS ? i - 1 : i) * s->tab_w + (i > MODE_PROBLEMS ? s->count_w : 0);
+    if (i == MODE_SETTINGS) l = fmax(s->tabs_w, bounds(s->box)->r - bounds(s->box)->l - s->tab_w);
     return (rect){ l, 0, l + s->tab_w + (i == MODE_PROBLEMS ? s->count_w : 0), STRIP_H };
 }
 
@@ -99,7 +102,7 @@ static void box_draw(void *box, void *ctx, void *rects, int n, rect area) {
     s->count_w = count ? ceil(ui_width(s->font, shown)) + 3 : 0;
     double pad = fmax(0, fmin(11, floor(((width - s->count_w) / tabs_of(s) - ICON_SIZE) / 2)));
     s->tab_w = ICON_SIZE + 2 * pad;
-    s->tabs_w = tab_rect(s, tabs_of(s) - 1).r;
+    s->tabs_w = tab_rect(s, tabs_of(s) > MODE_REFERENCES ? MODE_REFERENCES : MODE_PROBLEMS).r;
     for (int i = 0; i < tabs_of(s); i++) {
         rect r = tab_rect(s, i);
         r.b--;
@@ -112,6 +115,7 @@ static void box_draw(void *box, void *ctx, void *rects, int n, rect area) {
     if (s->mode == MODE_SEARCH) search_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
     if (s->mode == MODE_RUN) run_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
     if (s->mode == MODE_PROBLEMS) problems_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
+    if (s->mode == MODE_SETTINGS) settings_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
     if (s->mode == MODE_REFERENCES) references_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
 }
 
@@ -134,6 +138,7 @@ static void sidebar_set_mode(sidebar *s, int mode) {
     if (s->mode == mode) return;
     if (mode == MODE_REFERENCES) s->before = s->mode;
     s->mode = mode;
+    if (mode == MODE_SETTINGS) settings_shown();
     mark_layout(s->box);
     repaint(s->win);
 }
@@ -153,7 +158,7 @@ int sidebar_event(void *win, event *e) {
         char *up = parent(s->box);
         if (!up || bounds(s->box)->r <= 0) continue; // hidden
         if (type == EV_KEY || type == EV_TEXT) {
-            int r = s->mode == MODE_SEARCH ? search_key(e) : s->mode == MODE_RUN ? run_key(e) : s->mode == MODE_REFERENCES ? references_key(win, e) : -1;
+            int r = s->mode == MODE_SEARCH ? search_key(e) : s->mode == MODE_RUN ? run_key(e) : s->mode == MODE_REFERENCES ? references_key(win, e) : s->mode == MODE_SETTINGS ? settings_key(e) : -1;
             if (r > 0) repaint(win);
             return r;
         }
@@ -162,7 +167,7 @@ int sidebar_event(void *win, event *e) {
         rect b = *bounds(s->box);
         double x = m.x - bounds(up)->l - b.l, y = m.y - bounds(up)->t - b.t;
         int search = s->mode == MODE_SEARCH, ours = s->mode != MODE_FILES;
-        ui_state *ui = search ? &search_ui : s->mode == MODE_REFERENCES ? references_ui(win) : s->mode == MODE_RUN ? &run_in(win)->ui : &problems_in(win)->ui;
+        ui_state *ui = search ? &search_ui : s->mode == MODE_REFERENCES ? references_ui(win) : s->mode == MODE_SETTINGS ? &settings_ui : s->mode == MODE_RUN ? &run_in(win)->ui : &problems_in(win)->ui;
         // Leave the right edge to Sublime: that is the resize handle.
         int in = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (ours ? b.b - b.t : STRIP_H);
         int tab = 0;
@@ -174,6 +179,7 @@ int sidebar_event(void *win, event *e) {
         if (type == EV_WHEEL && in && ours) {
             if (search) search_wheel(e);
             else if (s->mode == MODE_REFERENCES) references_wheel(win, e);
+            else if (s->mode == MODE_SETTINGS) settings_wheel(e);
             else rows_wheel(s->mode == MODE_RUN ? &run_in(win)->at : &problems_in(win)->at, e);
             repaint(win);
             return 1;
@@ -189,10 +195,12 @@ int sidebar_event(void *win, event *e) {
             if (tab) { sidebar_blur(); sidebar_set_mode(s, tab - 1); }
             if (tab - 1 == MODE_SEARCH) search_focus();
             else if (tab - 1 == MODE_REFERENCES) references_focus(win);
+            else if (tab - 1 == MODE_SETTINGS) settings_focus();
             else if (search) search_click(x, y, m.mods);
         }
         if (s->mode == MODE_RUN && !tab) run_click(win, x, y, m);
         if (s->mode == MODE_PROBLEMS && !tab) problems_click(win, x, y, m);
+        if (s->mode == MODE_SETTINGS && !tab) settings_click(win, x, y, m);
         if (s->mode == MODE_REFERENCES && !tab) references_click(win, x, y, m);
         repaint(win);
         return 1;
@@ -228,8 +236,8 @@ void sidebar_leave_mode(void *win, int mode) {
         if (bars[i].box && bars[i].win == win && bars[i].mode == mode) sidebar_set_mode(&bars[i], bars[i].before);
 }
 
-int sidebar_has_focus(void) { return search_has_focus() || references_has_focus() || run_typing.what != T_NOTHING; }
-int sidebar_blur(void) { return search_blur() | references_blur() | run_blur(); }
+int sidebar_has_focus(void) { return search_has_focus() || references_has_focus() || settings_has_focus() || run_typing.what != T_NOTHING; }
+int sidebar_blur(void) { return search_blur() | references_blur() | settings_blur() | run_blur(); }
 
 void sidebar_repaint_all(void) {
     for (int i = 0; i < MAX_BARS; i++)

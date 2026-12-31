@@ -8,6 +8,7 @@
 #include "problems.h"
 #include "run.h"
 #include "search.h"
+#include "settings.h"
 #include "sidebar.h"
 #include "sticky.h"
 #include "term.h"
@@ -17,7 +18,7 @@ static int over_panel(void *win, void *pane, double x, double y, rect *out) {
     return tab_in_front(pane) && panel_landing(win, x, y, out);
 }
 
-static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !problems_message(msg) && !widget_message(msg) && !code_message(msg) && !references_message(msg) && !sticky_message(msg)) search_message(msg); }
+static void on_message(char *msg) { if (!panel_message(msg) && !run_message(msg) && !problems_message(msg) && !widget_message(msg) && !code_message(msg) && !references_message(msg) && !settings_message(msg) && !sticky_message(msg)) search_message(msg); }
 
 static void on_draw(void *win, void *ctx) {
     static int done;

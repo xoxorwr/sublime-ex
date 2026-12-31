@@ -45,7 +45,7 @@ void search_draw(sidebar *s, void *ctx, double width, double height) {
     if (find.t.dirty) rows_build(&find.t);
     find.t.replace = find.replacing;
     ui_begin(&search_ui);
-    if (s->tabs_w + 4 * 24 + PAD < width) actions(ctx, s, right + 4, 6); // next to the tabs
+    if (s->tabs_w + 4 * 24 + PAD + s->tab_w < width) actions(ctx, s, width - s->tab_w, 6); // between the tabs
     else { actions(ctx, s, right + 4, y - 4); y += 24; }
 
     rect chevron = { 3, y, INDENT - 3, y + (find.replacing ? 2 * BOX_H + 4 : BOX_H) };

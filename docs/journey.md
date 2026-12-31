@@ -26,6 +26,7 @@ split with a drop preview.
 | `src/host/` | Sublime itself: `sublime.h` is the interface, `linux_x64_4215.h` every address and layout, `finder.c` runs Sublime's file search |
 | `src/os/` | `os.h` is the interface; `posix.c` (shared with macOS), `linux.c` (ELF, GTK) |
 | `src/main.c` | connects them |
+| `src/settings/` | the Settings tab |
 | `src/code/` | the code panels at the completion list and at a call; sticky scroll |
 | `plugin/` | Sublime API calls only; keep all other logic in C. Except the language client, see there |
 
@@ -291,3 +292,11 @@ Verified: fill rect draws identically in software and OpenGL. Color bytes are RG
 - The caret stays clear of the lines with Sublime's `scroll_context_lines`, set on the view to what is shown (`sticky_room`).
   It works at the bottom of the view as well.
 - A sheet does not hold the id of its view, so the first message also has a place on the screen.
+
+## Settings
+`plugin/lib/settings.py` reads what the packages declare, with the comments as explanations, and changes the user's files.
+- `save_settings` keeps comments and order, but writes a moment later and leaves an erased setting as a comment, one more each time.
+  So we take it out of the text ourselves, and make changes one after the other.
+- The values to choose from come from the comments (`choices`); few are written down by us. So are the groups of Sublime's own settings.
+- Files named like a syntax hold what the language changes; only settings that Sublime does not have are shown from them.
+Tests: `test/settings.sh`.
