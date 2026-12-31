@@ -15,10 +15,16 @@ These work once the server is installed:
 
 **Completion** says what the chosen entry does. Ctrl+Space shows its code, until you press it again. While you type a call, you see its parameters.
 
+![Completion](screenshot-lsp-completion.png)
+
 **Hover** shows the declaration of a name, with a link to its code, or what is wrong and how to fix it. All errors are in the [Problems tab](feat-problems.md).
+
+![An error and its fix](screenshot-lsp-error.png)
 
 **Right-click** has Goto Definition, References and Implementation, Find All References, Rename and Fix.
 Find All References and Rename open a tab in the side bar, that is there until you close it.
+
+![Rename](screenshot-lsp-rename.png)
 
 The command palette has the rest: Goto Type Definition, Format File, and restarting the servers.
 
