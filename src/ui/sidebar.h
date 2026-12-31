@@ -10,10 +10,11 @@ typedef struct {
     void *bold;        // and of headings
     uint32_t bg, heading, entry; // as painted by the theme
     int mode, hover;   // hover is a tab index + 1
-    double tab_w[MODES], tabs_w; // each, and all
+    double tab_w, tabs_w; // each, and all
 } sidebar;
 
 int sidebar_event(void *win, event *e); // -1: not ours, else the result
+void sidebar_draw_tip(void *win, void *ctx); // the name of the tab under the mouse, over everything else
 skin ui_skin(void *win, char *editor); // font and colors for all our parts: those of the side bar
 void sidebar_show_mode(void *win, int mode);
 void sidebar_repaint_all(void);

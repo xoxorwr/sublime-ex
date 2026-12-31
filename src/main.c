@@ -5,6 +5,7 @@
 #include "panes.h"
 #include "run.h"
 #include "search.h"
+#include "sidebar.h"
 #include "term.h"
 #include "widget.h"
 
@@ -23,6 +24,7 @@ static void on_draw(void *win, void *ctx) {
     }
     run_in(win);
     drag_draw(win, ctx);
+    sidebar_draw_tip(win, ctx);
     arena_empty(&scratch);
 }
 

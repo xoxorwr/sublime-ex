@@ -4,7 +4,7 @@ shot() { [ -z "${SHOTS:-}" ] || import -window root "$SHOTS-$1.png"; }
 click() { xdotool mousemove $1 $2; sleep .15; xdotool click ${3:-1}; sleep ${4:-.3}; }
 xdotool mousemove 149 300 mousedown 1; sleep .1
 for x in 180 240 300 340; do xdotool mousemove $x 300; sleep .05; done; xdotool mouseup 1; sleep .3
-click 80 44; xdotool type --delay 30 needle; sleep .9
+click 57 44; xdotool type --delay 30 needle; sleep .9
 xdotool mousemove 316 82; sleep .9; shot 01tooltip
 click 319 107; shot 02details
 click 319 107; click 12 82; xdotool type --delay 30 pin; sleep .3; xdotool mousemove 150 276; sleep .4; shot 03replacing

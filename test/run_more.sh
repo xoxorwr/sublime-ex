@@ -5,7 +5,7 @@ shot() { sleep "${2:-.6}"; import -window root "$s/$1.png"; }
 click() { xdotool mousemove $1 $2; sleep .15; xdotool click ${3:-1}; sleep .3; }
 xdotool mousemove 149 300 mousedown 1; sleep .1
 for x in 180 240 300 340; do xdotool mousemove $x 300; sleep .05; done; xdotool mouseup 1; sleep .3
-click 150 44; xdotool key ctrl+p; sleep .4; xdotool type "server.c"; sleep .4; xdotool key Return; sleep .8
+click 95 44; xdotool key ctrl+p; sleep .4; xdotool type "server.c"; sleep .4; xdotool key Return; sleep .8
 click 365 222; xdotool mousemove 100 198; sleep .3; click 300 198; shot 1-condition .3
 xdotool type "p->id == 2"; xdotool key Return; shot 2-conditional
 click 320 103; shot 3-paused 3.5

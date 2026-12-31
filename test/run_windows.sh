@@ -10,7 +10,7 @@ sleep 2
 ids=($(xdotool search --onlyvisible --name 'Sublime Text' | sort -n)); echo "windows ${ids[*]}" > $s/ids
 A=${ids[0]}; B=${ids[1]}
 xdotool windowmove $B 0 0; xdotool windowsize $B 800 600; sleep .5
-for w in $A $B; do front $w; click 125 44; done
+for w in $A $B; do front $w; click 95 44; done
 front $A; point app.d:5; shot 1-a
 front $B; point other.d:6; shot 2-b
 xdotool key F5; shot 3-b-paused 5

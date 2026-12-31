@@ -10,4 +10,4 @@ drag() {
 sleep 1; shot 1open
 drag 230 45 780 300; shot 2right        # first tab to a new right pane
 drag 540 45 300 540; shot 3bottom       # and from there to the bottom left
-xdotool mousemove 80 44 click 1; sleep .4; xdotool mousemove 25 44 click 1; sleep .4; shot 4end
+xdotool mousemove 57 44 click 1; sleep .4; xdotool mousemove 19 44 click 1; sleep .4; shot 4end

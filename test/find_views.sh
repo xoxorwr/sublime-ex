@@ -12,7 +12,7 @@ key ctrl+shift+2; sleep .4; shot moved
 click 600 300; key ctrl+f; type return; shot narrow
 click 260 300; key ctrl+f; key ctrl+shift+p; sleep .3; type wrap; shot palette
 key Escape; type x; shot after_palette
-click 80 44; type needle; shot side_search
+click 57 44; type needle; shot side_search
 key alt+grave; sleep .8; type 'echo hi'; shot terminal
 click 260 200; key ctrl+f; type y; shot back
 key ctrl+w; sleep .6; shot closed

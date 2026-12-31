@@ -5,7 +5,11 @@
 #include <math.h>
 
 enum { MAX_BARS = 32 };
-static const char *const mode_names[] = { "Files", "Search", "Run" };
+static const struct { int icon; const char *name; } modes[MODES] = {
+    { ICON_FOLDER, "Files" }, { ICON_SEARCH, "Search" }, { ICON_RUN_DEBUG, "Run and Debug" },
+};
+static ui_state tabs = { .hot = -1, .repaint = sidebar_repaint_all };
+static void *tabs_win; // with the mouse
 static sidebar bars[MAX_BARS];
 
 static sidebar *sidebar_of(char *box) {
@@ -79,21 +83,30 @@ static void box_draw(void *box, void *ctx) {
     s->win = cur_win;
     sidebar_style(s, bg);
     if (!s->bold || !s->font) return;
-    double x = 0, width = bounds(box)->r - bounds(box)->l, names = 0;
-    for (int i = 0; i < MODES; i++) names += shape(s->bold, mode_names[i])->w;
-    double pad = fmax(3, fmin(14, floor((width - names) / 2 / MODES)));
+    double width = bounds(box)->r - bounds(box)->l, pad = fmax(3, fmin(11, floor((width / MODES - ICON_SIZE) / 2)));
+    s->tab_w = ICON_SIZE + 2 * pad;
+    s->tabs_w = MODES * s->tab_w;
     for (int i = 0; i < MODES; i++) {
-        run *r = shape(s->bold, mode_names[i]);
-        s->tab_w[i] = r->w + 2 * pad;
-        if (s->hover == i + 1) fill(ctx, (rect){ x, 0, x + s->tab_w[i], STRIP_H - 1 }, s->c.row);
-        text(ctx, s->bold, mode_names[i], x + pad, (STRIP_H - r->h) / 2, s->mode == i ? s->c.fg : s->c.dim);
-        if (s->mode == i) fill(ctx, (rect){ x + pad - 3, STRIP_H - 3, x + s->tab_w[i] - pad + 3, STRIP_H - 1 }, s->c.accent);
-        x += s->tab_w[i];
+        rect r = { i * s->tab_w, 0, (i + 1) * s->tab_w, STRIP_H - 1 };
+        if (s->hover == i + 1) fill(ctx, r, s->c.row);
+        icon(ctx, modes[i].icon, r.l + pad, (STRIP_H - ICON_SIZE) / 2, s->mode == i ? s->c.fg : s->c.dim);
+        if (s->mode == i) fill(ctx, (rect){ r.l + pad - 4, STRIP_H - 3, r.r - pad + 4, STRIP_H - 1 }, s->c.accent);
     }
-    s->tabs_w = x;
     fill(ctx, (rect){ 0, STRIP_H - 1, width, STRIP_H }, s->c.border);
     if (s->mode == MODE_SEARCH) search_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
     if (s->mode == MODE_RUN) run_draw(s, ctx, width, bounds(box)->b - bounds(box)->t);
+}
+
+void sidebar_draw_tip(void *win, void *ctx) {
+    for (int i = 0; i < MAX_BARS && win == tabs_win; i++) {
+        sidebar *s = &bars[i];
+        if (!s->box || s->win != win || !s->font || !parent(s->box) || bounds(s->box)->r <= 0) continue;
+        rect up = *bounds(parent(s->box)), b = *bounds(s->box);
+        double x = up.l + b.l, y = up.t + b.t;
+        ui_begin(&tabs);
+        for (int k = 0; k < MODES; k++) ui_area((rect){ x + k * s->tab_w, y, x + (k + 1) * s->tab_w, y + STRIP_H }, k, modes[k].name);
+        ui_tooltip(ctx, &s->k, up.r, up.b);
+    }
 }
 
 static void sidebar_set_mode(sidebar *s, int mode) {
@@ -130,9 +143,9 @@ int sidebar_event(void *win, event *e) {
         ui_state *ui = search ? &search_ui : &run_in(win)->ui;
         // Leave the right edge to Sublime: that is the resize handle.
         int in = x >= 0 && x < b.r - b.l - 6 && y >= 0 && y < (ours ? b.b - b.t : STRIP_H);
-        int tab = 0;
-        double end = 0;
-        for (int k = 0; k < MODES && in && y < STRIP_H && !tab; k++) if (x < (end += s->tab_w[k])) tab = k + 1;
+        int tab = in && y < STRIP_H && x < s->tabs_w ? (int)(x / s->tab_w) + 1 : 0;
+        if (type == EV_MOTION) { tabs_win = win; ui_move(&tabs, m.x, m.y); }
+        else ui_press(&tabs);
         if (tab != s->hover) { s->hover = tab; repaint(win); }
         if (type == EV_MOTION && ours && pressed != s->box && ui_move(ui, in ? x : -1, in ? y : -1)) repaint(win);
         if (type == EV_WHEEL && in && ours) {
