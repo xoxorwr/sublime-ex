@@ -9,7 +9,7 @@ click 150 44; xdotool key ctrl+p; sleep .4; xdotool type "server.c"; sleep .4; x
 click 365 222; xdotool mousemove 100 198; sleep .3; click 300 198; shot 1-condition .3
 xdotool type "p->id == 2"; xdotool key Return; shot 2-conditional
 click 320 103; shot 3-paused 3.5
-click 323 466; xdotool type "p->health * 2"; xdotool key Return; shot 3b-watch 1
-click 14 371; shot 4-parts .8
+click 323 415; xdotool type "p->health * 2"; xdotool key Return; shot 3b-watch 1
+click 14 344; shot 4-parts .8
 xdotool mousemove 450 185; sleep .2; xdotool mousemove 452 186; shot 5-hover 1.6
 xdotool key ctrl+shift+F5; shot 6-restarted 5
