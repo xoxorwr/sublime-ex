@@ -8,7 +8,10 @@ split with a drop preview.
 ## Rules
 - Original LD_PRELOAD hook; never modify the binary or paste decompiled code.
 - Draw via Sublime's render context/controls, so OpenGL and software both work.
-- Prefer the plugin API (`set_layout`, `move_sheets_to_group`).
+- Prefer the plugin API for actions (`set_layout`, `move_sheets_to_group`), never for input: it is too
+  limited, which is why this mod exists. Keys and mouse come from the window hook (`on_event`).
+- Use what Sublime has inside (window events, controls, functions) before the system's. A new function in `os.h`
+  is the last resort: each has to be written again for every system. Check this file and the binary first.
 - Verify the build before patching. Do not revive the old `st-hook`.
 
 ## Source
@@ -50,7 +53,7 @@ To a new system, also:
 | Window draw | `window_impl` 0x94cf78 slot 28; thunk in 0x94d0c8 slot 3 |
 | Draw args | this, context, rects?, count?, area rect by value |
 | Window input | same vtables, slot 27; thunk slot 2: `(this, event*)`, returns handled |
-| Event | type +0 (2 button, 3 motion, 9 destroyed), x/y doubles +0x10/+0x18, button +0x28 (1 left, 2 right, 3 middle), pressed +0x2c, mods +0x30 (button events only) |
+| Event | type +0 (2 button, 3 motion, 9 destroyed), x/y doubles +0x10/+0x18, button +0x28 (1 left, 2 right, 3 middle), pressed +0x2c, mods +0x30 (button events only, garbage in the others: use `mods_held`) |
 | Key event | type 0: pressed +0x10 (low byte), key +0x14, mods +0x18 (shift 0x20, ctrl 0x40, alt 0x80). Type 1: codepoint +0x10. Return 0 for a printable key to get its type 1 |
 | Wheel event | type 6: dy double +0x28, positive is down |
 | Render contexts | skia 0x94dc58, GL 0x94df88; same 31 slots |

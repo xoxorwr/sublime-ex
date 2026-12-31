@@ -57,6 +57,15 @@ static draw_fn *orig_draw;
 static event_fn *orig_event;
 static window_hooks hooks;
 
+// Only keys and buttons come with modifiers, so moves and the wheel get the latest.
+uint32_t mods_held;
+static void keep_mods(const event *e) {
+    if (e->type == EV_BUTTON) mods_held = e->mouse.mods;
+    if (e->type != EV_KEY) return;
+    key_event k = event_key(e);
+    mods_held = k.key == K_CTRL && k.pressed ? k.mods | M_CTRL : k.key == K_CTRL ? k.mods & ~M_CTRL : k.mods;
+}
+
 static void on_draw(void *win, void *ctx, void *rects, int n, rect area) {
     void *prev = cur_win;
     cur_win = win;
@@ -65,7 +74,7 @@ static void on_draw(void *win, void *ctx, void *rects, int n, rect area) {
     cur_win = prev;
 }
 static void on_draw2(void *w, void *ctx, void *rects, int n, rect area) { on_draw((char *)w - AT_WINDOW_VT2, ctx, rects, n, area); }
-static int on_event(void *win, event *e) { return hooks.event(win, e); }
+static int on_event(void *win, event *e) { keep_mods(e); return hooks.event(win, e); }
 static int on_event2(void *w, event *e) { return on_event((char *)w - AT_WINDOW_VT2, e); }
 
 int host_hook_windows(window_hooks h) {
@@ -103,7 +112,7 @@ int host_hook_sheet_draw(ctl_draw_fn *draw, ctl_draw_fn **orig) { return hook(RV
 
 int event_type(const event *e) { return e->type; }
 mouse_event event_mouse(const event *e) {
-    return (mouse_event){ e->mouse.x, e->mouse.y, e->mouse.button, e->mouse.pressed, e->mouse.mods };
+    return (mouse_event){ e->mouse.x, e->mouse.y, e->mouse.button, e->mouse.pressed, e->type == EV_BUTTON ? e->mouse.mods : mods_held };
 }
 key_event event_key(const event *e) { return (key_event){ e->key.code, e->key.key, e->key.mods, (e->key.code & 0xff) != 0 }; }
 double event_wheel(const event *e) { return e->mouse.wheel; }

@@ -19,6 +19,27 @@ void view_fit(term *t, double w, double h) {
     if (t->cols != cols || t->rows_n != rows) term_resize(t, cols, rows);
 }
 
+static struct { term *t; int x, y, ctrl; } under; // the cell under the mouse
+
+void view_watch(event *e) {
+    int type = event_type(e), ctrl = (mods_held & M_CTRL) != 0;
+    term *t = under.t;
+    if (type == EV_MOTION) under.t = NULL; // view_mouse sets it again
+    if (t && (type == EV_MOTION ? ctrl || under.ctrl : ctrl != under.ctrl)) t->changed(t->panel);
+    under.ctrl = ctrl;
+}
+void view_forget(term *t) { if (under.t == t) under.t = NULL; }
+
+static void draw_link(term *t, void *ctx, rect r) {
+    span s;
+    if (t != under.t || !under.ctrl || !term_link_at(t, under.x, under.y, &s)) return;
+    for (int y = s.y0; y <= s.y1; y++) {
+        double b = r.t + (y + 1) * look.cell_h - 2;
+        int from = y == s.y0 ? s.x0 : 0, to = y == s.y1 ? s.x1 : t->cols - 1;
+        if (b + 1 <= r.b) fill(ctx, (rect){ r.l + from * look.cell_w, b, fmin(r.l + (to + 1) * look.cell_w, r.r), b + 1 }, look.fg);
+    }
+}
+
 static int thumb(term *t, rect r, rect *out) {
     GhosttyTerminalScrollbar b = term_scrollbar(t);
     if (b.total <= b.len) return 0;
@@ -40,6 +61,7 @@ void view_draw(term *t, void *ctx, rect r, int focused) {
     rect b;
     fill(ctx, r, look.bg);
     term_draw(t, ctx, (rect){ r.l + PAD, r.t + TOP, r.r, r.b }, focused);
+    draw_link(t, ctx, (rect){ r.l + PAD, r.t + TOP, r.r, r.b });
     if (thumb(t, r, &b)) fill(ctx, b, t->held == ON_SCROLL || t->hot == ON_SCROLL ? mix(c.thumb, c.fg, 0.3) : c.thumb);
 }
 
@@ -52,6 +74,12 @@ int view_mouse(term *t, event *e, rect r, double x, double y) {
     if (type == EV_MOTION) {
         int show = t->held || (at == ON_SCROLL) != (t->hot == ON_SCROLL);
         t->hot = at;
+        if (at == ON_GRID && !t->held) {
+            under.t = t;
+            under.x = floor(m.x / look.cell_w);
+            under.y = floor(m.y / look.cell_h);
+            show |= under.ctrl;
+        }
         if (t->held == ON_SCROLL) drag_thumb(t, r, y);
         if (t->held == ON_GRID || (!t->held && at == ON_GRID)) term_motion(t, m);
         return show;

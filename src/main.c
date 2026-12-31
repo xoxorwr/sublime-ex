@@ -30,6 +30,7 @@ static int on_event(void *win, event *e) {
     if (type == EV_KEY || type == EV_BUTTON) active_win = win;
     if (type == EV_CLOSED && active_win == win) active_win = NULL;
     if (type == EV_CLOSED) panes_forget(win);
+    view_watch(e);
     int ours = panel_event(win, e);
     if (ours < 0) ours = widget_event(win, e);
     if (ours < 0) ours = tab_event(win, e);

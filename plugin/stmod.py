@@ -1,4 +1,5 @@
 """Sublime API calls for the UI mod, which does everything else."""
+import fnmatch
 import os
 import tempfile
 import webbrowser
@@ -67,6 +68,28 @@ def show_results(window, path, query):
     view.run_command("append", {"characters": text})
 
 
+def seek(window, path, line):
+    """Opens a file that a terminal names, but that is not in its folder. Lists them if there are several."""
+    skip = sublime.load_settings("Preferences.sublime-settings").get("folder_exclude_patterns", [])
+    ends = "/" + os.path.basename(path)
+    found = []
+    for folder in window.folders():
+        for at, dirs, files in os.walk(folder):
+            dirs[:] = sorted(d for d in dirs if not any(fnmatch.fnmatch(d, s) for s in skip))
+            if ends[1:] in files and at + ends not in found:
+                found.append(at + ends)
+    exact = os.path.normpath(path).replace("../", "")
+    found = [f for f in found if f.endswith("/" + exact)] or found  # with its folders, if it has any
+    go = lambda i: i >= 0 and window.open_file("%s:%s" % (found[i], line), sublime.ENCODED_POSITION)
+    if len(found) > 1:
+        top = os.path.commonpath(window.folders())
+        window.show_quick_panel([os.path.relpath(f, top) for f in found], go, placeholder="%s:%s" % (ends[1:], line))
+    elif found:
+        go(0)
+    else:
+        window.status_message("%s is not in this project" % ends[1:])
+
+
 def handle(msg):
     window = sublime.active_window()
     kind, _, rest = msg.partition(" ")
@@ -119,6 +142,9 @@ def handle(msg):
         runner.edit_targets(window)
     elif kind == "url":
         webbrowser.open(rest)
+    elif kind == "seek":
+        line, path = rest.split(" ", 1)
+        sublime.set_timeout_async(lambda: seek(window, path, line))
     elif kind == "open":
         preview, line, col, path = rest.split(" ", 3)
         flags = sublime.ENCODED_POSITION | (sublime.TRANSIENT if preview == "1" else 0)

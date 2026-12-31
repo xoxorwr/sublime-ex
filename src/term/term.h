@@ -3,7 +3,7 @@
 //   term_input.c  keys, mouse, selection
 //   term_draw.c   draws the grid, with every character in its own cell
 //   glyphs.c      lines and blocks, drawn to fill their cell
-//   links.c       opens the path or address under the mouse
+//   links.c       finds and opens the path or address under the mouse
 //   view.c        one on screen: grid, scrollbar and input
 //   tab.c         those in Sublime's own tabs
 //   panel.c       the panel below the editor, and its tabs
@@ -83,7 +83,9 @@ void term_focus(term *t, int on);
 void term_let_go(term *t); // forget a selection being made
 
 // links.c
-int term_open_link(term *t, int x, int y); // whether there was one
+typedef struct { int x0, y0, x1, y1; } span; // from one cell to another, both included
+int term_link_at(term *t, int x, int y, span *at); // whether there is one
+int term_open_link(term *t, int x, int y);
 
 // term_draw.c
 int look_set(const char *msg); // "bg fg cursor red green yellow blue magenta cyan em face", em: width of an m; 0 if malformed
@@ -97,6 +99,8 @@ void view_fit(term *t, double w, double h);
 void view_min(double *w, double *h); // the least it should get
 void view_draw(term *t, void *ctx, rect r, int focused);
 int view_key(term *t, event *e); // -1: for Sublime
+void view_watch(event *e);  // every event goes here first: ctrl shows the link under the mouse, whoever has the keys
+void view_forget(term *t);  // it is being closed
 int view_mouse(term *t, event *e, rect r, double x, double y); // drawn at r; whether to draw it again
 
 // tab.c

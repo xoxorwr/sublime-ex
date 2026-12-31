@@ -18,6 +18,7 @@ enum {
     K_PAGE_UP = 0x80000118, K_PAGE_DOWN, K_F1, K_INSERT = 0x80000115, K_SPACE = 0x80000020,
     K_PAD = 0x80000100, K_PAD_ENTER = 0x8000010f, // number pad, from its 0
     K_MODIFIERS = 0x8000012c, // these and up: shift, ctrl, locks...
+    K_CTRL = 0x80000136, // either one
     M_SHIFT = 0x20, M_CTRL = 0x40, M_ALT = 0x80, M_SUPER = 0x100,
 };
 enum { B_LEFT = 1, B_RIGHT, B_MIDDLE };
@@ -26,6 +27,7 @@ typedef struct { uint32_t text, key, mods; int pressed; } key_event; // text: th
 int event_type(const event *e);
 mouse_event event_mouse(const event *e);
 key_event event_key(const event *e);
+extern uint32_t mods_held; // as of the last key or click
 double event_wheel(const event *e); // lines, positive is down
 int event_pass(void *win, event *e); // let Sublime handle it
 int event_pass_at(void *win, event *e, double x, double y); // as if it happened there
