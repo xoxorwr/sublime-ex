@@ -13,7 +13,9 @@ IGNORED = re.compile(r"#\s*(if|ifdef|ifndef|elif|else|endif|define|undef|include
 
 _sent = {}     # view: what the hook has
 _soon = set()  # views to look at again
-_rows = {}     # view: (change, tab size), blocks and starts of lines
+_rows = {}     # view: (change, tab size, answer of the server), blocks and starts of lines
+_asked = {}    # view: the change that a server was asked about
+_server = {}   # view: (change, blocks); None instead of them if it knows of none
 
 
 def blocks(lines, tab):
@@ -42,14 +44,66 @@ def blocks(lines, tab):
     return sorted(found, key=lambda b: (b[0], -b[1]))
 
 
+def _header(lines, row):
+    """The row where the statement starts whose block opens on `row`."""
+    text = lines[row].strip()
+    if text == "{":
+        indent, up = _indent(lines[row]), row - 1
+        while up > max(0, row - 40) and (not lines[up].strip() or IGNORED.match(lines[up].strip()) or _indent(lines[up]) > indent):
+            up -= 1
+        if up < 0 or not lines[up].strip() or lines[up].rstrip()[-1] in ";{}":
+            return row  # a block of its own
+        row = up
+    open_ = 0
+    for up in range(row, max(-1, row - 40), -1):  # its parameters may be on more lines
+        open_ += lines[up].count(")") - lines[up].count("(")
+        if open_ <= 0:
+            return up
+    return row
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip())
+
+
+def from_server(lines, ranges):
+    """The same as `blocks`, from the ranges that a language server says can be folded."""
+    found = {}
+    for r in ranges or []:
+        start, end = r["startLine"], r["endLine"]
+        if r.get("kind") in ("comment", "imports") or not 0 <= start < end < len(lines) or IGNORED.match(lines[start].strip()):
+            continue
+        if lines[end].strip()[:1] not in ("}", ")", "]"):
+            end += 1
+        start = _header(lines, start)
+        if end - start > 1:
+            found[start] = max(end, found.get(start, 0))
+    return sorted(found.items())
+
+
 def _wanted(view):
     return (sublime.load_settings(language.SETTINGS).get("sticky_scroll", True) and view.size() < LARGE
             and view.match_selector(0, "source, text.html, text.xml") and not view.match_selector(0, "text.find-in-files"))
 
 
-def _places(view):
+def _ask(view):
+    """Ask the server for the blocks. Until it answers the last ones stay."""
+    doc, run = language.server_for(view, "foldingRangeProvider")
+    change = view.change_count()
+    if not run or _asked.get(view.id()) == change:
+        return
+    _asked[view.id()] = change
+
+    def answered(ranges):
+        if view.is_valid() and view.change_count() == change:
+            _server[view.id()] = change, from_server(view.substr(sublime.Region(0, view.size())).split("\n"), ranges) or None
+            changed(view, 0)
+    run.server.ask("textDocument/foldingRange", {"textDocument": {"uri": doc.uri}}, answered)
+
+
+def _places(view, known_blocks):
     """The blocks with where they are in the layout: [(y, end, row)]."""
-    key = view.change_count(), view.settings().get("tab_size", 4)
+    key = view.change_count(), view.settings().get("tab_size", 4), bool(known_blocks)
     known = _rows.get(view.id())
     if not known or known[0] != key:
         lines = view.substr(sublime.Region(0, view.size())).split("\n")
@@ -57,7 +111,7 @@ def _places(view):
         for line in lines:
             starts.append(at)
             at += len(line) + 1
-        known = _rows[view.id()] = key, blocks(lines, key[1]), starts
+        known = _rows[view.id()] = key, known_blocks or blocks(lines, key[1]), starts
     _, found, starts = known
     height, top = view.line_height(), view.text_to_layout(0)[1]
     y_of = lambda row: view.text_to_layout(starts[row])[1]
@@ -75,10 +129,18 @@ def _places(view):
 def _show(view):
     if view.id() in _soon or not view.is_valid() or view.element() or view.settings().get("is_widget"):
         return
-    now = view.change_count(), view.layout_extent()[1], view.line_height(), view.style().get("background") or "#1e1e1e", _wanted(view)
+    known, theirs = _server.get(view.id()), None
+    if _wanted(view) and language.server_for(view, "foldingRangeProvider")[1]:
+        if known and known[0] == view.change_count():
+            theirs = known[1]
+        else:
+            sublime.set_timeout(lambda: _ask(view))
+            if known and known[1]:
+                return
+    now = view.change_count(), view.layout_extent()[1], view.line_height(), view.style().get("background") or "#1e1e1e", _wanted(view), bool(theirs)
     if _sent.get(view.id()) == now or (not now[4] and view.id() not in _sent):
         return
-    out = _places(view) if now[4] else []
+    out = _places(view, theirs) if now[4] else []
     left, top = view.viewport_position()
     width, height = view.viewport_extent()
     x, y = view.layout_to_window((left + width / 2, top + height / 2))
@@ -140,8 +202,15 @@ def message(what, ident, value=0):
         view.show(at)
 
 
+def ready(view):
+    """A server can be asked now."""
+    for known in (_asked, _server):
+        known.pop(view.id(), None)
+    changed(view, 30)
+
+
 def closed(view):
-    for known in (_sent, _rows):
+    for known in (_sent, _rows, _asked, _server):
         known.pop(view.id(), None)
     _soon.discard(view.id())
 

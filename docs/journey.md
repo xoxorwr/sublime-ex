@@ -283,6 +283,8 @@ Verified: fill rect draws identically in software and OpenGL. Color bytes are RG
 
 ## Sticky scroll
 `plugin/lib/sticky.py` finds the blocks and tells where they are; `src/code/sticky.c` picks the lines while drawing, so they do not lag.
+- Blocks: `textDocument/foldingRange` if the server has it (clangd and dls do, ols does not), else indentation. While typing, the
+  last ones stay until the server answers. clangd gets `#if`/`#else` right, but not a macro that hides a brace.
 - Sublime draws them: the draw function of `sheet_text_control` takes the area to draw, so `text_draw_at` moves and clips the context
   and calls it again. Scroll position: the top of its bounds, negative.
 - Folds, wrapping and phantoms change the height of the text; then the hook asks for the places again (`sticky_moved`).

@@ -9,7 +9,7 @@ try:
 except ImportError:
     _GotoDefinition = _GotoReference = None
 
-from .lib import colors, complete, language, names, parameters
+from .lib import colors, complete, language, names, parameters, sticky
 
 ON = "STMOD_HOOK_SOCKET" in os.environ
 
@@ -216,6 +216,7 @@ class StmodEditsCommand(sublime_plugin.TextCommand):
 def ready(view, run):
     complete.triggers(view, run)
     colors.refresh(view)
+    sticky.ready(view)
 
 
 def plugin_loaded():

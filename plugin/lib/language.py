@@ -131,7 +131,7 @@ def _hello(root, config, window):
             "textDocument": {
                 "synchronization": {"didSave": True},
                 "publishDiagnostics": {"relatedInformation": True, "versionSupport": True},
-                "definition": {"linkSupport": True}, "typeDefinition": {"linkSupport": True}, "declaration": {"linkSupport": True},
+                "foldingRange": {}, "definition": {"linkSupport": True}, "typeDefinition": {"linkSupport": True}, "declaration": {"linkSupport": True},
                 "implementation": {"linkSupport": True}, "references": {}, "documentSymbol": {"hierarchicalDocumentSymbolSupport": True},
                 "hover": {"contentFormat": ["markdown", "plaintext"]}, "rename": {"prepareSupport": True}, "formatting": {},
                 "codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix"]}}, "dataSupport": True,
