@@ -13,6 +13,8 @@ These work once the server is installed:
 | Rust | rust-analyzer |
 | Zig | zls |
 
+They stay off while the [LSP](https://packagecontrol.io/packages/LSP) package is enabled. Restart Sublime after you disable it.
+
 **Completion** says what the chosen entry does. Ctrl+Space shows its code, until you press it again. While you type a call, you see its parameters.
 
 ![Completion](screenshot-lsp-completion.png)

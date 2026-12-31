@@ -11,6 +11,7 @@ from . import ipc, lsp, runner
 
 SETTINGS = "sublime-ex.sublime-settings"
 IDS = {"c++": "cpp", "objc": "objective-c", "objc++": "objective-cpp", "js": "javascript", "ts": "typescript", "shell.bash": "shellscript"}
+_lsp_package = None  # whether that package is used, once known
 _running = {}  # (name, root): _Running
 _docs = {}     # buffer: _Doc
 _failed = {}   # (name, root): why it does not run
@@ -54,8 +55,19 @@ def _merge(old, new):
     return out
 
 
+def has_lsp_package():
+    """Whether the LSP package is installed and not disabled. As it was at the start: updates disable packages for a moment."""
+    global _lsp_package
+    if _lsp_package is None:
+        there = os.path.isfile(os.path.join(sublime.installed_packages_path(), "LSP.sublime-package")) or os.path.isfile(os.path.join(sublime.packages_path(), "LSP", "boot.py"))
+        _lsp_package = there and "LSP" not in (sublime.load_settings("Preferences.sublime-settings").get("ignored_packages") or [])
+    return _lsp_package
+
+
 def configs(window):
     """The servers of a window: ours, with what the settings and the project file change."""
+    if has_lsp_package():
+        return {}  # or there would be two of everything
     known = _configs.get(window.id())
     if known and time.time() - known[0] < 2:
         return known[1]

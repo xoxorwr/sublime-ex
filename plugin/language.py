@@ -226,6 +226,8 @@ def plugin_loaded():
         settings.add_on_change("stmod", lambda: sublime.set_timeout(language.settings_changed, 100))
         for window in sublime.windows():
             language.attach_window(window)
+        if language.has_lsp_package():
+            sublime.set_timeout(lambda: sublime.status_message("LSP package found, language servers of Sublime Ex are off"), 1000)
 
 
 def plugin_unloaded():
