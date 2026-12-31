@@ -517,7 +517,7 @@ static void begin(session *s) {
     if ((s->building = *s->t.build != 0)) {
         say(s, arena_text(&scratch, "\x1b[2m$ %s\x1b[0m\r\n", s->t.build));
         set_state(s, S_BUILDING);
-        problems_build(s->term, s->in->win, s->t.build_dir);
+        problems_build(s->term, s->in->win, s->t.build, s->t.build_dir);
         if (!shell_run(s, s->t.build, s->t.build_dir)) { problems_built(s->term); check_over(s); }
         return;
     }

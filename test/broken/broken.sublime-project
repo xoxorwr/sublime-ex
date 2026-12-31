@@ -2,10 +2,14 @@
 	"folders": [{ "path": "." }],
 	"build_systems":
 	[
-		{ "name": "app", "target": "stmod_build", "shell_cmd": "cc -g -Wall -o app a.c b.c" }
+		{ "name": "app", "target": "stmod_build", "shell_cmd": "cc -g -Wall -o app a.c b.c" },
+		{ "name": "two", "target": "stmod_build", "shell_cmd": "cc -c -Wall sub/c.c b.c" },
+		{ "name": "slow", "target": "stmod_build", "shell_cmd": "sleep 2; cc -c -Wall sub/slow.c" }
 	],
 	"run":
 	[
-		{ "name": "app", "build": "app", "cmd": "./app" }
+		{ "name": "app", "build": "app", "cmd": "./app" },
+		{ "name": "two", "build": "two", "cmd": "./two" },
+		{ "name": "slow", "build": "slow", "cmd": "./slow" }
 	]
 }

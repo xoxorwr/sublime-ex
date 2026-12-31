@@ -8,6 +8,7 @@ typedef struct reader { // of a build that goes on
     struct reader *next;
     term *of;
     void *win;
+    unsigned by;               // its bit
     int last;                  // the number of the last one, -1: do not add notes
     char dir[4096];
     reading in;
@@ -64,15 +65,39 @@ static void changed(board *b) {
     sidebar_repaint_all();
 }
 
-static void start_over(board *b) {
-    if (!b->n) return;
-    arena_empty(&b->mem);
+// Takes out what these builds found: what is still wrong, they find again.
+static void forget(board *b, unsigned by) {
+    int any = 0;
+    for (int i = 0; i < b->n; i++) any |= (b->all[i].by & by) != 0;
+    if (!any) return;
+    board old = *b;
+    b->mem = (arena){ 0 };
     b->all = NULL;
     b->files = NULL;
     b->n = b->nfiles = b->errors = b->warnings = 0;
     b->chosen = -1;
-    b->at.scroll = 0;
-    for (reader *r = readers; r; r = r->next) if (r->win == b->win) r->last = -1;
+    int *now = arena_get(&scratch, old.n * sizeof *now); // where each one is in the new list
+    for (int i = 0; i < old.n; i++) {
+        problem p = old.all[i];
+        now[i] = -1;
+        if (p.by & by) continue;
+        const char *file = old.files[p.file].path;
+        int same = p.path == file, f = 0;
+        while (f < b->nfiles && strcmp(b->files[f].path, file)) f++;
+        if (f == b->nfiles) arena_add(&b->mem, b->files, b->nfiles) = (problem_file){ .path = arena_copy(&b->mem, file, strlen(file)), .folded = old.files[p.file].folded };
+        p.file = f;
+        p.path = same ? b->files[f].path : arena_copy(&b->mem, p.path, strlen(p.path));
+        p.text = arena_copy(&b->mem, p.text, strlen(p.text));
+        if (p.kind != P_NOTE) b->files[f].n++;
+        if (p.kind == P_ERROR) b->errors++;
+        else if (p.kind != P_NOTE) b->warnings++;
+        if (i == old.chosen) b->chosen = b->n;
+        now[i] = b->n;
+        arena_add(&b->mem, b->all, b->n) = p;
+    }
+    for (reader *r = readers; r; r = r->next) if (r->win == b->win && r->last >= 0) r->last = now[r->last];
+    if (!b->n) b->at.scroll = 0;
+    arena_free(&old.mem);
     changed(b);
 }
 
@@ -111,7 +136,7 @@ static void on_found(void *arg, const found *f) {
     if ((f->kind == P_NOTE || f->kind == P_DETAIL) && !follows) return;
     if (f->kind == P_DETAIL) {
         if (b->n == MAX_PROBLEMS) return;
-        problem p = { .path = b->all[r->last].path, .text = arena_copy(&b->mem, f->text, strlen(f->text)), .kind = P_NOTE, .file = b->all[r->last].file };
+        problem p = { .path = b->all[r->last].path, .text = arena_copy(&b->mem, f->text, strlen(f->text)), .kind = P_NOTE, .file = b->all[r->last].file, .by = b->all[r->last].by };
         r->last = b->n;
         arena_add(&b->mem, b->all, b->n) = p;
         changed(b);
@@ -120,12 +145,17 @@ static void on_found(void *arg, const found *f) {
     if (!full_path(r, f->path, path, sizeof path)) { r->last = -1; return; }
     for (int i = 0; i < b->n && f->kind != P_NOTE; i++) { // headers are read again for each file that includes them
         problem *p = &b->all[i];
-        if (p->line == f->line && p->col == f->col && !strcmp(p->text, f->text) && !strcmp(p->path, path)) { r->last = -1; return; }
+        if (p->line == f->line && p->col == f->col && !strcmp(p->text, f->text) && !strcmp(p->path, path)) {
+            do p++->by |= r->by; while (p < b->all + b->n && p->kind == P_NOTE); // its notes go with it
+            r->last = -1;
+            return;
+        }
     }
     if (b->n == MAX_PROBLEMS) return;
-    problem p = { .text = arena_copy(&b->mem, f->text, strlen(f->text)), .line = f->line, .col = f->col, .kind = f->kind };
+    problem p = { .text = arena_copy(&b->mem, f->text, strlen(f->text)), .line = f->line, .col = f->col, .kind = f->kind, .by = r->by };
     if (f->kind == P_NOTE) { // stays with what it is about
         p.file = b->all[b->n - 1].file;
+        p.by = b->all[b->n - 1].by;
         p.path = arena_copy(&b->mem, path, strlen(path));
     } else {
         while (p.file < b->nfiles && strcmp(b->files[p.file].path, path)) p.file++;
@@ -139,14 +169,34 @@ static void on_found(void *arg, const found *f) {
     changed(b);
 }
 
-void problems_build(term *t, void *win, const char *dir) {
+// The bit of a build. In the same terminal it is the same one, with another command.
+static unsigned build_bit(board *b, term *t, const char *command, const char *dir) {
+    unsigned long long id = 14695981039346656037ull; // FNV-1a
+    for (const char *s = command; *s; s++) id = (id ^ (unsigned char)*s) * 1099511628211ull;
+    id *= 1099511628211ull;
+    for (const char *s = dir; *s; s++) id = (id ^ (unsigned char)*s) * 1099511628211ull;
+    int i = 0;
+    while (i < b->nbuilds && b->builds[i].id != id) i++;
+    for (int k = 0; k < b->nbuilds; k++) if (k != i && b->builds[k].in == t) {
+        forget(b, 1u << k);
+        b->builds[k].in = NULL;
+    }
+    if (i == MAX_BUILDS) i = id % MAX_BUILDS; // then two share a bit
+    else if (i == b->nbuilds) b->nbuilds++;
+    b->builds[i] = (a_build){ id, t };
+    return 1u << i;
+}
+
+void problems_build(term *t, void *win, const char *command, const char *dir) {
     if (!win) return;
     problems_built(t);
     board *b = problems_in(win);
-    if (!b->building++) start_over(b);
+    unsigned by = build_bit(b, t, command, dir);
+    forget(b, by);
     reader *r = calloc(1, sizeof *r);
     r->of = t;
     r->win = win;
+    r->by = by;
     r->last = -1;
     reading_reset(&r->in);
     snprintf(r->dir, sizeof r->dir, "%s", dir);
@@ -157,9 +207,13 @@ void problems_built(term *t) {
     reader **at = &readers, *r;
     while (*at && (*at)->of != t) at = &(*at)->next;
     if (!(r = *at)) return;
-    if (r->win) problems_in(r->win)->building--;
     *at = r->next;
     free(r);
+}
+void problems_left(term *t) {
+    problems_built(t);
+    for (board *b = boards; b; b = b->next)
+        for (int i = 0; i < b->nbuilds; i++) if (b->builds[i].in == t) b->builds[i].in = NULL;
 }
 void problems_output(term *t, const char *s, size_t n) {
     for (reader *r = readers; r; r = r->next) if (r->of == t && r->win) reading_feed(&r->in, s, n, on_found, r);

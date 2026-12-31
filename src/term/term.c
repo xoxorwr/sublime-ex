@@ -205,7 +205,7 @@ void term_close(term *t) {
     *at = t->next;
     term_let_go(t);
     view_forget(t);
-    problems_built(t);
+    problems_left(t);
     pthread_mutex_lock(&t->lock);
     t->closed = 1;
     // Whoever comes last frees it: us, or the `take` that is still to run.
