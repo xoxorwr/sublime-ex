@@ -133,15 +133,14 @@ static double draw_tabs(sidebar *s, void *ctx, double y, double width) {
     for (session *o = sessions; o; o = o->next) {
         if (o->in != in || o->state == S_ENDED) continue;
         n++;
-        int paused = o->state == S_PAUSED, plain = paused || o->state == S_RUNNING;
-        const char *name = !plain || o->stopping ? arena_text(&scratch, "%s  %s", o->name, state_name(o)) : o->name;
-        name = ui_shorten(s->font, name, width - 2 * ROW_PAD - 30);
+        int paused = o->state == S_PAUSED, ready = (paused || o->state == S_RUNNING) && !o->stopping;
+        const char *name = ui_shorten(s->font, o->name, width - 2 * ROW_PAD - 30); // its state would make the row wrap, and move the list
         double w = ceil(ui_width(s->font, name)) + 30;
         if (x > ROW_PAD && x + w > width - ROW_PAD + 4) { x = ROW_PAD - 4; y += TAB; }
         rect r = { x, y, x + w, y + TAB };
         if (o == in->chosen) fill(ctx, (rect){ r.l, r.b - 2, r.r, r.b }, c->dim);
         else if (ui_hot(r)) fill(ctx, r, c->hover);
-        icon(ctx, paused ? ICON_PAUSED : ICON_RUNNING, x + 3, y + (TAB - ICON_SIZE) / 2, paused ? c->git_changed : c->git_new);
+        icon(ctx, paused ? ICON_PAUSED : ICON_RUNNING, x + 3, y + (TAB - ICON_SIZE) / 2, !ready ? c->dim : paused ? c->git_changed : c->git_new);
         text(ctx, s->font, name, x + 21, floor(y + (TAB - shape(s->font, "Ag")->h) / 2), o == in->chosen ? c->fg : c->dim);
         ui_area(r, click(C_SESSION, o, 0), paused && *o->at.reason ? arena_text(&scratch, "Paused: %s", o->at.reason) : state_name(o));
         x += w;
