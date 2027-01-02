@@ -121,7 +121,6 @@ static void start_one(workspace *w, const target *t, int how) {
     session_aim(s, t, how);
     session *before = w->chosen;
     session_restart(s);
-    // Choosing it shows the toolbar, which moves the buttons away from the mouse: a build does without.
     if (how != HOW_BUILD && s->state != S_ENDED && (!before || before->state != S_PAUSED)) run_choose(w, s);
     else { panel_show(w->win, s->term); run_marks(w, 0); }
 }

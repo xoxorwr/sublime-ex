@@ -6,6 +6,7 @@
 enum { BAR = 36, HEAD = 26, GAP = 6, TAB = 24 };
 enum { C_NONE, C_FOLD, C_EDIT, C_BUILD, C_RUN, C_DEBUG, C_DO, C_SESSION, C_THREAD, C_FRAME, C_VAR, C_POINT, C_POINT_ON, C_POINT_EDIT, C_POINT_REMOVE, C_WATCH, C_UNWATCH, C_FIELD };
 static workspace *in; // the window that is drawn or clicked
+static double started; // a target, with a click
 static int vars_folded, watch_folded, calls_folded, points_folded;
 
 static int click(int what, const void *p, int n) {
@@ -131,9 +132,11 @@ static void draw_calls(list *l) {
 static double draw_tabs(sidebar *s, void *ctx, double y, double width) {
     palette *c = &s->c;
     double x = ROW_PAD - 4;
+    int n = 0;
     y += 4;
     for (session *o = sessions; o; o = o->next) {
         if (o->in != in || o->state == S_ENDED) continue;
+        n++;
         int paused = o->state == S_PAUSED, plain = paused || o->state == S_RUNNING;
         const char *name = !plain || o->stopping ? arena_text(&scratch, "%s  %s", o->name, state_name(o)) : o->name;
         name = ui_shorten(s->font, name, width - 2 * ROW_PAD - 30);
@@ -147,6 +150,7 @@ static double draw_tabs(sidebar *s, void *ctx, double y, double width) {
         ui_area(r, click(C_SESSION, o, 0), paused && *o->at.reason ? arena_text(&scratch, "Paused: %s", o->at.reason) : state_name(o));
         x += w + 4;
     }
+    if (!n) text(ctx, s->font, "Nothing is running", ROW_PAD + 4, floor(y + (TAB - shape(s->font, "Ag")->h) / 2), c->dim);
     return y + TAB + 5;
 }
 
@@ -261,13 +265,17 @@ static void draw_points(list *l) {
 }
 
 static double draw_bar(sidebar *s, void *ctx, double width) {
-    int paused = in->chosen->state == S_PAUSED, running = in->chosen->state == S_RUNNING && in->chosen->debug;
-    int step = paused ? 0 : UI_DISABLED;
+    const session *o = in->chosen;
+    const setup *p = &in->p;
+    int paused = o && o->state == S_PAUSED, running = o && o->state == S_RUNNING && o->debug;
+    int step = paused ? 0 : UI_DISABLED, any = o || run_is_on(in->win);
+    const char *first = running ? "Pause (F5)" : "Continue (F5)";
+    if (!o && p->ntargets) first = arena_text(&scratch, "%s %s (F5)", *in->last && !in->last_debug ? "Run" : "Debug", *in->last ? in->last : p->targets[0].name);
     struct { int icon; const char *what, *tip; int flags; } all[] = {
-        { running ? ICON_PAUSE : ICON_CONTINUE, "continue", running ? "Pause (F5)" : "Continue (F5)", paused || running ? 0 : UI_DISABLED },
+        { running ? ICON_PAUSE : ICON_CONTINUE, "continue", first, paused || running || (!o && p->ntargets) ? 0 : UI_DISABLED },
         { ICON_OVER, "next", "Step Over (F10)", step }, { ICON_INTO, "stepIn", "Step Into (F11)", step },
-        { ICON_OUT, "stepOut", "Step Out (Shift+F11)", step }, { ICON_RESTART, "restart", "Restart (Ctrl+Shift+F5)", 0 },
-        { ICON_STOP, "stop", "Stop (Shift+F5)", 0 },
+        { ICON_OUT, "stepOut", "Step Out (Shift+F11)", step }, { ICON_RESTART, "restart", "Restart (Ctrl+Shift+F5)", o ? 0 : UI_DISABLED },
+        { ICON_STOP, "stop", "Stop (Shift+F5)", any ? 0 : UI_DISABLED },
     };
     double x = ROW_PAD - 4, y = STRIP_H + 7, step_w = fmin(25, floor((width - ROW_PAD) / 6));
     for (int i = 0; i < 6; i++, x += step_w) ui_button(ctx, &s->k, (rect){ x, y, x + 22, y + 22 }, all[i].icon, click(C_DO, all[i].what, 0), all[i].tip, all[i].flags);
@@ -279,8 +287,10 @@ void run_draw(sidebar *s, void *ctx, double width, double height) {
     in = run_in(s->win);
     in->nclicks = 0;
     ui_begin(&in->ui);
-    double top = in->chosen ? draw_tabs(s, ctx, draw_bar(s, ctx, width), width) : STRIP_H;
-    int debug = in->chosen && in->chosen->debug;
+    // Always there, so that starting a program does not move the targets away from the mouse. For the same reason they
+    // make room only when it pauses.
+    double top = draw_tabs(s, ctx, draw_bar(s, ctx, width), width);
+    int debug = in->chosen && in->chosen->debug && (in->chosen->whole || in->chosen->last.nframes);
     list l = rows_begin(s, ctx, &in->at, top, width, height);
     if (!debug) draw_targets(&l);
     if (debug) draw_all_vars(&l);
@@ -307,9 +317,12 @@ void run_click(void *win, double x, double y, mouse_event m) {
     switch (what) {
     case C_FOLD: *(int *)p ^= 1; break;
     case C_EDIT: ipc_send("targets"); break;
-    case C_BUILD: run_build(in, p); break;
-    case C_RUN: run_target(in, p, 0); break;
-    case C_DEBUG: run_target(in, p, 1); break;
+    case C_BUILD: case C_RUN: case C_DEBUG:
+        if (now() - started < 0.4) break; // a double click
+        started = now();
+        if (what == C_BUILD) run_build(in, p);
+        else run_target(in, p, what == C_DEBUG);
+        break;
     case C_DO: run_do(in, p); break;
     case C_SESSION: run_choose(in, p); run_marks(in, 1); break;
     case C_THREAD:
