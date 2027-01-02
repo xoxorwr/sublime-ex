@@ -44,7 +44,7 @@ struct term {
     // For a program of the Run tab, which stays when it ends; NULL for a shell.
     void (*over)(void *owner, int gone); void *owner; // it ended, or the terminal is gone
     int keep; // lldb-dap clears the screen before it starts a program: leave that out
-    int dot; uint32_t dot_color; // shown on its tab
+    int icon; uint32_t icon_color; // on its tab; 0: none
     void (*changed)(void *panel); // the panel or the tab that shows it now
     void *panel;
     pthread_mutex_t lock; pthread_cond_t taken; // guard the rest

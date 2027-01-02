@@ -3,7 +3,7 @@
 #include <math.h>
 
 // On a 16x16 grid. "M x y": start a line, "L x y": continue it,
-// "A x y r from to": arc in degrees, clockwise from the right, "D x y r": dot.
+// "A x y r from to": arc in degrees, clockwise from the right, "D x y r": dot, "W r": half the width of lines from here on.
 static const char *const shapes[NICONS] = {
     [ICON_REFRESH] = "A 8 8 5 -20 270 M 8 0.8 L 10.2 3 L 8 5.2",
     [ICON_CLEAR] = "M 2 3.5 L 14 3.5 M 2 7.5 L 8 7.5 M 2 11.5 L 6.5 11.5 M 9.5 8.5 L 14 13 M 14 8.5 L 9.5 13",
@@ -39,6 +39,8 @@ static const char *const shapes[NICONS] = {
     [ICON_RESTART] = "A 8 8.4 5 -10 280 M 6.6 1.2 L 9 3.4 L 6.6 5.6",
     [ICON_STOP] = "M 4 4 L 12 4 L 12 12 L 4 12 L 4 4",
     [ICON_DOT] = "D 8 8 3.6",
+    [ICON_RUNNING] = "W 1 M 5.5 4.8 L 11.3 8 L 5.5 11.2 L 5.5 4.8 M 6.5 6.4 L 6.5 9.6 L 9.5 8 L 6.5 6.4", // solid: a state, not a button
+    [ICON_PAUSED] = "W 1.1 M 5.6 5 L 5.6 11 M 10.4 5 L 10.4 11",
     [ICON_RING] = "A 8 8 3.4 0 360",
     [ICON_EDIT] = "M 10.8 2.8 L 13.2 5.2 L 5.6 12.8 L 2.6 13.4 L 3.2 10.4 L 10.8 2.8 M 9.2 4.4 L 11.6 6.8",
     [ICON_FOLDER] = "M 1.5 12.5 L 1.5 3.5 L 6 3.5 L 7.5 5.5 L 14.5 5.5 L 14.5 12.5 L 1.5 12.5",
@@ -74,8 +76,7 @@ static void cover(mask *m, double ax, double ay, double bx, double by, double ra
 }
 
 static void rasterize(mask *m, const char *s, double scale) {
-    const double pen = 0.55;
-    double x = 0, y = 0, a, b, c, d, e;
+    double pen = 0.55, x = 0, y = 0, a, b, c, d, e;
     int used;
     m->scale = scale;
     m->n = ceil(ICON_SIZE * scale);
@@ -89,6 +90,7 @@ static void rasterize(mask *m, const char *s, double scale) {
                 cover(m, a + c * cos(p), b + c * sin(p), a + c * cos(q), b + c * sin(q), pen);
             }
         } else if (op == 'D' && sscanf(s, "%lf %lf %lf%n", &a, &b, &c, &used) == 3) cover(m, a, b, a, b, c);
+        else if (op == 'W' && sscanf(s, "%lf%n", &a, &used) == 1) pen = a;
         else if (sscanf(s, "%lf %lf%n", &a, &b, &used) == 2) {
             if (op == 'L') cover(m, x, y, a, b, pen);
             x = a;

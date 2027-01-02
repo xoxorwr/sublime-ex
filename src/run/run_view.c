@@ -142,7 +142,7 @@ static double draw_tabs(sidebar *s, void *ctx, double y, double width) {
         rect r = { x, y, x + w, y + TAB };
         if (o == in->chosen) fill(ctx, r, c->row);
         else if (ui_hot(r)) fill(ctx, r, c->hover);
-        icon(ctx, ICON_DOT, x + 3, y + (TAB - ICON_SIZE) / 2, paused ? c->git_changed : c->git_new);
+        icon(ctx, paused ? ICON_PAUSED : ICON_RUNNING, x + 3, y + (TAB - ICON_SIZE) / 2, paused ? c->git_changed : c->git_new);
         text(ctx, s->font, name, x + 21, floor(y + (TAB - shape(s->font, "Ag")->h) / 2), o == in->chosen ? c->fg : c->dim);
         ui_area(r, click(C_SESSION, o, 0), paused && *o->at.reason ? arena_text(&scratch, "Paused: %s", o->at.reason) : state_name(o));
         x += w + 4;

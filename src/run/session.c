@@ -14,8 +14,8 @@ static void set_state(session *s, int state) {
     s->state = state;
     s->since = now();
     if (s->term) {
-        s->term->dot = state != S_ENDED;
-        s->term->dot_color = state == S_PAUSED ? (scheme_yellow ? scheme_yellow : 0xff8dc0e2) : (scheme_green ? scheme_green : 0xff48a040);
+        s->term->icon = state == S_ENDED ? 0 : state == S_PAUSED ? ICON_PAUSED : ICON_RUNNING;
+        s->term->icon_color = state == S_PAUSED ? (scheme_yellow ? scheme_yellow : 0xff8dc0e2) : (scheme_green ? scheme_green : 0xff48a040);
         if (s->term->changed) s->term->changed(s->term->panel);
     }
     run_changed();

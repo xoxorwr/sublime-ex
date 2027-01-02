@@ -196,10 +196,10 @@ static void draw_group(panel *p, group *g, void *ctx, const skin *k) {
     for (int i = 0; i < g->n && f; i++) {
         rect r = part(g, i);
         int over = hot == i || hot == AT_CLOSE + i;
-        double x = r.l + (has_close(r) ? 12 : 4), dot = g->tabs[i]->dot ? 14 : 0;
+        double x = r.l + (has_close(r) ? 12 : 4), dot = g->tabs[i]->icon ? 14 : 0;
         char *name = ui_shorten(f, g->tabs[i]->name, r.r - x - (has_close(r) ? 26 : 4) - dot);
         if (over && i != g->active) fill(ctx, r, c->hover);
-        if (dot) icon(ctx, ICON_DOT, x - 4, (r.t + r.b - ICON_SIZE) / 2, g->tabs[i]->dot_color);
+        if (dot) icon(ctx, g->tabs[i]->icon, x - 4, (r.t + r.b - ICON_SIZE) / 2, g->tabs[i]->icon_color);
         text(ctx, f, name, x + dot, floor((r.t + r.b - shape(f, "Ag")->h) / 2), i == g->active ? c->fg : c->dim);
         if (i == g->active) fill(ctx, (rect){ r.l + (has_close(r) ? 8 : 4), r.b - 2, r.r - 4, r.b }, focused ? c->accent : c->border);
         if (has_close(r) && (over || i == g->active)) small_icon(ctx, ICON_CLOSE, part(g, AT_CLOSE + i), hot == AT_CLOSE + i, c);
