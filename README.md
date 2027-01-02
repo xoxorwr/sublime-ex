@@ -15,7 +15,7 @@ https://github.com/user-attachments/assets/b2e1a23f-8af1-465e-b34d-3e042566928c
 
 **Editor**
 
-- [Language servers](docs/feat-lsp.md): completion, hover, definitions, rename
+- [LSP](docs/feat-lsp.md): completion, hover, definitions, rename
 - [Find](docs/feat-find.md): find and replace per view
 - [Sticky scroll](docs/feat-sticky.md): the block you are in stays in view
 - [Splits](docs/feat-splits.md): drag tabs to split
