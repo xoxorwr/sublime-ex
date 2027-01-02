@@ -3,6 +3,8 @@
 Terminals with tabs, in a panel below the editor. Drag a tab to split the panel, or
 into the editor and back.
 
+Powered by [Ghostty](https://ghostty.org)'s terminal engine, `libghostty-vt`.
+
 ![Terminal](screenshot-term.png)
 
 ```json
