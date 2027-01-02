@@ -1,6 +1,6 @@
 # sublime-ex
 
-A UI mod for Sublime Text.
+Native UI mod for Sublime Text: debugger, terminal, LSP, side bar search, drag & drop splits.
 
 ## Features
 
