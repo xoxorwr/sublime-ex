@@ -2,6 +2,8 @@
 
 Native UI mod for Sublime Text: debugger, terminal, LSP, side bar search, drag & drop splits.
 
+https://github.com/user-attachments/assets/b2e1a23f-8af1-465e-b34d-3e042566928c
+
 ## Features
 
 **Side bar tabs**
