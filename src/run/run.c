@@ -50,8 +50,8 @@ static int count(const workspace *w, int state) { // sessions in at least that s
 void run_marks(workspace *w, int show) {
     char *at = "";
     for (session *s = sessions; s; s = s->next) {
-        if (s->in != w || s->state != S_PAUSED || s->frame >= s->nframes || !*s->frames[s->frame].path) continue;
-        frame *f = &s->frames[s->frame];
+        if (s->in != w || s->state != S_PAUSED || s->at.frame >= s->at.nframes || !*s->at.frames[s->at.frame].path) continue;
+        frame *f = &s->at.frames[s->at.frame];
         at = arena_text(&scratch, "%s%s[%s,%d,%d]", at, *at ? "," : "", json_quote(&scratch, f->path), f->line, s == w->chosen);
     }
     if (w->id) ipc_send("marks {\"window\":%d,\"show\":%d,\"running\":%d,\"at\":[%s]}", w->id, show, count(w, S_BUILDING), at);
@@ -77,7 +77,6 @@ void run_over(session *not) {
         w->chosen = NULL;
         for (session *s = sessions; s; s = s->next)
             if (s != not && s->in == w && s->state != S_ENDED && !s->only_build && (!w->chosen || s->state > w->chosen->state)) w->chosen = s;
-        if (!w->chosen) w->targets_folded = 0;
     }
     run_changed();
     run_marks(w, 0);
@@ -89,9 +88,8 @@ void run_gone(session *s) {
     if (*at) *at = s->next;
     run_over(s);
     arena_free(&s->target_mem);
-    arena_free(&s->stop);
-    arena_free(&s->values.mem);
-    arena_free(&s->before.mem);
+    arena_free(&s->at.mem);
+    arena_free(&s->last.mem);
     arena_free(&s->opened.mem);
     arena_free(&s->lost.mem);
     arena mem = s->mem;
@@ -123,7 +121,6 @@ static void start_one(workspace *w, const target *t, int how) {
     session_aim(s, t, how);
     session *before = w->chosen;
     session_restart(s);
-    if (how != HOW_BUILD && s->state != S_ENDED && count(w, S_BUILDING) == 1) w->targets_folded = 1; // make room
     // Choosing it shows the toolbar, which moves the buttons away from the mouse: a build does without.
     if (how != HOW_BUILD && s->state != S_ENDED && (!before || before->state != S_PAUSED)) run_choose(w, s);
     else { panel_show(w->win, s->term); run_marks(w, 0); }

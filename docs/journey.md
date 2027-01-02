@@ -208,7 +208,9 @@ a pipe) to a debugger program, so languages and systems are its concern. The plu
   with that name, or "name build" while a program runs there.
 - Sublime reads build systems only from an open project; the Run tab also finds the project file of a folder.
 - Each session has its own debugger process, connection, terminal and arenas; what belongs to one stop is in
-  `session.stop`, and replies are tagged with the number of the stop so that late ones are dropped.
+  a `stop`, and replies are tagged with its number so that late ones are dropped.
+- The panel shows the last stop until all replies about the new one are in (`session_shown`), else it flashes at every step.
+- A value is marked as changed only after one step in the same call (`follow`): elsewhere the same name is another variable.
 - A session lives as long as its terminal tab: an ended one is hidden, and used again for the same target.
 - Each window has a `workspace`: project, breakpoints, sessions, watches. Breakpoints are kept per project folder.
   The plugin sends its window id; `numbered` ties it to the window with the focus, as the API has no handle for it.

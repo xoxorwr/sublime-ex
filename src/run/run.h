@@ -39,9 +39,22 @@ typedef struct var {
     struct var *next, *kids;
     const char *name, *value, *type;
     double ref;     // of its parts, 0 if it has none; may need more than an int
-    int asked, open, changed, plain; // plain: a group shown without its title
+    int asked, open, plain; // plain: a group shown without its title
+    int twice;      // another one next to it has the same name
+    const char *was; // its value before the last step, if that changed it
+    int recent;      // the step before changed it
     uint64_t path;  // the same variable at each stop
 } var;
+
+// Where a program is paused. thread: the id of the one whose frames these are; frame: the one that is looked at.
+typedef struct {
+    arena mem;
+    thread *threads; int nthreads, thread;
+    frame *frames; int nframes, frame;
+    const char *reason;
+    const char *returned;    // the function that the last step left, or NULL
+    var *vars, *watched;
+} stop;
 
 typedef struct { double id; uint64_t point; } placed;
 enum { S_ENDED, S_BUILDING, S_STARTING, S_RUNNING, S_PAUSED };
@@ -60,14 +73,14 @@ typedef struct session {
     dap *dap;
     int ready;               // it takes breakpoints
     int thread, stops;       // stops: counts them, to tell late replies
-    int stepping;            // it goes on, but may well stop at once: keep showing the last stop
-    arena stop;              // the rest, about where it is paused
-    thread *threads; int nthreads;
-    frame *frames; int nframes, frame;
-    const char *reason;
-    var *vars, *watched, **asked; int nasked; // asked: whose parts were
+    int stepping;            // it goes on, but may well stop at once: still counts as paused
+    int step;                // it went on with a step, not with continue
+    double since, went;      // when it got in this state, and when it was last told to go on
+    stop at, last;           // last: the one before, shown until all of `at` is known
+    int whole, hidden;       // all of it is; hidden: too old to show
+    int compare, same_call;  // the last stop was one step ago; and in the same call
+    var *vars, *watched, **asked; int nasked, pending; // what comes for `at`; asked: whose value or parts; pending: replies
     var *hovered; int hover_view; // what is under the mouse, in which view
-    hashes values, before;   // of variables at this stop and at the last
     hashes opened;           // variables whose parts are shown
     hashes lost;             // breakpoints it has no code for
     placed *placed; int nplaced; // its numbers for them; in the memory of lost
@@ -85,6 +98,8 @@ void session_go(session *s, const char *how); // a DAP command: continue, next, 
 void session_thread(session *s, int id);
 void session_frame(session *s, int i);
 void session_open(session *s, var *v); // show or hide its parts
+const stop *session_shown(const session *s); // empty if there is nothing to show
+int session_live(const session *s); // it is paused there, so that one can look around
 void session_watch(session *s); // look at the watched expressions again
 void session_hover(session *s, const char *what, int view); // the answer goes to the plugin
 int session_lost(session *s, const breakpoint *p);
